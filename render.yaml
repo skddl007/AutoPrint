@@ -23,9 +23,10 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      # local is ephemeral on Render Free (wiped on restart/sleep); switch to s3 (Cloudflare R2 / AWS S3) for persistence
+      # db = store temporary PDFs in PostgreSQL BYTEA (no S3/R2 needed, survives Render restarts).
+      # Switch to s3 (Cloudflare R2 / AWS S3) if you want object storage later.
       - key: STORAGE
-        value: local
+        value: db
       - key: S3_ENDPOINT
         value: ""
       - key: S3_BUCKET
