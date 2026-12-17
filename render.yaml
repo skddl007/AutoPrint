@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: qr-print
+    runtime: python
+    plan: free
+    buildCommand: pip install -r api/requirements.txt
+    startCommand: python -m alembic upgrade head && python -m api.manage ensure-admin && uvicorn api.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      # Keep APP_ENV=dev while testing with PAYMENTS_MODE=fake or keys.
+      # Switch to production only after setting PAYMENTS_MODE=oauth and Razorpay OAuth secrets.
+      - key: APP_ENV
+        value: dev
+      # Paste your Aiven PostgreSQL Service URI (postgres://... or postgresql+psycopg://... with ?sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      # Initial platform superadmin (created once on startup if no superadmin exists yet)
+      - key: ADMIN_PHONE
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # local is ephemeral on Render Free (wiped on restart/sleep); switch to s3 (Cloudflare R2 / AWS S3) for persistence
+      - key: STORAGE
+        value: local
+      - key: S3_ENDPOINT
+        value: ""
+      - key: S3_BUCKET
+        value: ""
+      - key: S3_ACCESS_KEY
+        value: ""
+      - key: S3_SECRET_KEY
+        value: ""
+      - key: S3_REGION
+        value: auto
+      - key: PAYMENTS_MODE
+        value: fake
+      - key: RZP_KEY_ID
+        value: ""
+      - key: RZP_KEY_SECRET
+        value: ""
+      - key: RZP_WEBHOOK_SECRET
+        value: ""
+      - key: RZP_CLIENT_ID
+        value: ""
+      - key: RZP_CLIENT_SECRET
+        value: ""
+      - key: RZP_OAUTH_MODE
+        value: live
+      - key: FILE_TTL_MIN
+        value: "30"
+      - key: CLEANUP_EVERY_SEC
+        value: "300"

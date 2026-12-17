@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AutoPrint — Shop QR</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="admin-wrap">
+    <div class="page-head split noprint">
+      <div>
+        <h1>Shop QR &amp; counter poster</h1>
+        <p class="muted">Print or download your shop QR code for customers to upload files and pay at your counter.</p>
+      </div>
+      <div class="page-head-actions">
+        <a class="btn ghost hide" id="open-shop" href="#" target="_blank" rel="noopener">Open customer page</a>
+      </div>
+    </div>
+
+    <div class="dash-grid equal">
+      <div class="card hero-card" style="text-align:center">
+        <div class="qr-poster-brand">
+          <img src="../images/logo.svg" alt="AutoPrint" style="width:20px;height:20px;border-radius:5px">
+          <span>AutoPrint Counter QR</span>
+        </div>
+        <h1 id="name" style="justify-content:center">Loading…</h1>
+        <p class="muted">Scan with your phone camera to upload &amp; print instantly</p>
+        <div class="qr" id="qr"></div>
+        <div class="qr-powered-by">
+          <img src="../images/logo.svg" alt="AutoPrint">
+          <span>Powered by <strong>AutoPrint</strong></span>
+        </div>
+        <p class="muted small" id="url" style="word-break:break-all"></p>
+        <p class="muted small" style="margin-top:8px">Supports PDF, JPG &amp; PNG · Pay via UPI or Cash</p>
+        <div class="row noprint" style="margin-top:18px">
+          <button type="button" class="ghost" id="download">Download PNG poster</button>
+          <button type="button" onclick="print()">Print QR poster</button>
+        </div>
+      </div>
+
+      <div class="card noprint">
+        <div class="card-head">
+          <h2>
+            <span class="card-title-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </span>
+            Direct upload link
+          </h2>
+        </div>
+
+        <p class="muted">Customers can scan the QR code or open this link directly from WhatsApp or their browser.</p>
+
+        <div class="copy-row">
+          <code id="copy-url">Loading shop link…</code>
+          <button type="button" class="ghost" id="copy-btn">Copy link</button>
+        </div>
+
+        <div class="card-head" style="margin-top:22px">
+          <h2>
+            <span class="card-title-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            </span>
+            Counter setup tips
+          </h2>
+        </div>
+
+        <ol class="step-list">
+          <li><strong>Print or export high-res PNG</strong>Use <em>Download PNG poster</em> for crisp A4/A5 printing or <em>Print QR poster</em> right from this browser.</li>
+          <li><strong>Place at eye level</strong>Stick it near your counter desk or shop entrance where customers normally queue to send WhatsApp/email files.</li>
+          <li><strong>Test before going live</strong>Scan with your phone camera once to verify your B&amp;W and colour rates appear properly.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/admin/qr.js"></script>
+</body>
+</html>

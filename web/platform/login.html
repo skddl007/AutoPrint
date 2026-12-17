@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AutoPrint — Platform admin</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header class="nav" id="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">
+        <img src="../images/logo.svg" alt="AutoPrint logo">
+        <span>AutoPrint</span>
+      </a>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="nav-collapse" id="nav-menu">
+        <nav class="nav-links" aria-label="Primary">
+          <a href="../index.html#how-it-works">How it works</a>
+          <a href="../index.html#features">Features</a>
+          <a href="../for-shops.html">For shops</a>
+          <a href="../privacy.html">Privacy</a>
+          <a href="../support.html">Support</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn ghost" href="../admin/login.html">Owner login</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="auth-section">
+    <div class="auth-shell reveal in-view">
+      <aside class="auth-aside">
+        <div>
+          <span class="pill">Platform Administration</span>
+          <h2>Manage partner print shops across AutoPrint.</h2>
+          <p>Onboard new copy centres, issue one-time WhatsApp setup links, monitor readiness checklists, and activate live QR stations.</p>
+        </div>
+
+        <div class="auth-visual">
+          <img src="../images/hero-autoprint.svg" alt="AutoPrint QR Printing Network">
+        </div>
+
+        <div class="auth-contact-box">
+          <small>Shop Onboarding Desk</small>
+          <p style="font-size:13px;color:#cbd5e1">Official partner onboarding contact numbers:</p>
+          <div class="contact-links">
+            <a class="contact-chip" href="tel:9982385483">Mo. 9982385483</a>
+            <a class="contact-chip" href="tel:6397039765">Mo. 6397039765</a>
+          </div>
+        </div>
+      </aside>
+
+      <div class="auth-panel">
+        <div class="auth-panel-head">
+          <span class="badge warn" style="margin-bottom:10px">Superadmin</span>
+          <h1>Platform sign in</h1>
+          <p class="muted">Authorized platform administrators only. Enter your superadmin credentials.</p>
+        </div>
+
+        <form id="f">
+          <label for="phone">Phone number</label>
+          <div class="input-field">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            </span>
+            <input id="phone" inputmode="numeric" placeholder="Admin phone number" autocomplete="username" required>
+          </div>
+
+          <label for="password">Password</label>
+          <div class="input-field">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <input id="password" type="password" placeholder="Enter admin password" autocomplete="current-password" required>
+          </div>
+
+          <button class="full">Sign in as superadmin</button>
+          <p class="error" id="error"></p>
+        </form>
+
+        <div class="auth-meta">
+          Are you a shop owner? Go to <a href="../admin/login.html">Owner login</a>.
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/site.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/platform/login.js"></script>
+</body>
+</html>

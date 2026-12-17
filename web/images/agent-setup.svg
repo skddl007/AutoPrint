@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 150" fill="none">
+  <rect width="420" height="150" rx="18" fill="#f8fafc"/>
+  <rect x="1" y="1" width="418" height="148" rx="17" stroke="#e2e8f0"/>
+  <!-- Desktop PC -->
+  <rect x="44" y="26" width="112" height="74" rx="10" fill="#0f172a"/>
+  <rect x="52" y="34" width="96" height="58" rx="5" fill="#eff6ff"/>
+  <rect x="64" y="46" width="44" height="8" rx="4" fill="#2563eb"/>
+  <rect x="64" y="62" width="68" height="5" rx="2.5" fill="#94a3b8"/>
+  <rect x="64" y="73" width="52" height="5" rx="2.5" fill="#cbd5e1"/>
+  <rect x="88" y="100" width="24" height="14" fill="#334155"/>
+  <rect x="72" y="114" width="56" height="7" rx="3.5" fill="#1e293b"/>
+  <!-- Sync line -->
+  <path d="M168 68H246" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5 5" stroke-linecap="round"/>
+  <circle cx="207" cy="68" r="14" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+  <path d="M201 68.5L205.5 73L213.5 64" stroke="#10b981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Shop Printer -->
+  <rect x="278" y="24" width="76" height="32" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="262" y="48" width="108" height="50" rx="12" fill="#0f172a"/>
+  <circle cx="352" cy="65" r="4" fill="#10b981"/>
+  <rect x="278" y="80" width="76" height="44" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="290" y="92" width="52" height="5" rx="2.5" fill="#cbd5e1"/>
+  <rect x="290" y="104" width="38" height="5" rx="2.5" fill="#e2e8f0"/>
+</svg>

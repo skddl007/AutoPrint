@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AutoPrint — Set up your shop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="brand" href="index.html">
+        <img src="images/logo.svg" alt="AutoPrint">
+        <span>AutoPrint</span>
+      </a>
+      <span class="badge warn" id="step"></span>
+    </div>
+
+    <div class="page-head">
+      <h1>Set up your shop</h1>
+      <p class="muted">Complete these quick steps to connect your printer and start accepting AutoPrint orders.</p>
+    </div>
+
+    <form class="card" id="s1">
+      <h2>Create your owner password</h2>
+      <p class="muted" style="margin-bottom:12px">Use this password with your registered phone number to access your AutoPrint dashboard.</p>
+      <label for="password">Password</label>
+      <input type="password" id="password" minlength="8" placeholder="At least 8 characters" required>
+      <button class="full">Continue</button>
+    </form>
+
+    <form class="card hide" id="s2">
+      <h2>Set your per-page prices</h2>
+      <p class="muted" style="margin-bottom:12px">Customers see the total calculated automatically from your rates before paying.</p>
+      <label for="bw">Black &amp; white, per page (₹)</label>
+      <input id="bw" type="number" min="0" step="0.5" value="2" required>
+      <label for="color">Colour, per page (₹)</label>
+      <input id="color" type="number" min="0" step="0.5" value="10" required>
+      <button class="full">Continue</button>
+    </form>
+
+    <div class="card hide" id="s3">
+      <div class="media-banner contain">
+        <img src="images/payments-upi.svg" alt="Direct Razorpay UPI payments">
+      </div>
+      <h2>Get paid online</h2>
+      <p class="muted">Connect your Razorpay account so customer UPI payments settle directly to your bank.</p>
+      <button class="full ghost" id="skip">Continue</button>
+      <p class="muted small" style="margin-top:12px">You can connect Razorpay any time from <strong>Payments</strong> in your dashboard. Until then, customers can still pay cash at the counter.</p>
+    </div>
+
+    <div class="card hide" id="s4">
+      <div class="media-banner contain">
+        <img src="images/agent-setup.jpg" alt="Connect Windows PC print agent">
+      </div>
+      <h2>Install the Windows print agent</h2>
+      <ul class="steps">
+        <li>1. Download and install <code>PrintAgentSetup.exe</code> on the shop PC</li>
+        <li>2. Generate a pairing code on the Agent page and enter it in the tray app</li>
+        <li>3. Choose your Black &amp; White and Colour printers</li>
+        <li>4. Click <strong>Save and test print</strong></li>
+      </ul>
+      <a class="btn full" href="admin/agent.html">Get my pairing code</a>
+    </div>
+
+    <div class="card hide" id="s5">
+      <h2>All done!</h2>
+      <p class="muted">Your shop goes live as soon as the platform admin reviews your checklist and activates it.</p>
+      <a class="btn full" href="admin/orders.html">Open owner dashboard</a>
+    </div>
+
+    <p class="error" id="error"></p>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/setup.js"></script>
+</body>
+</html>

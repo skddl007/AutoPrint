@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AutoPrint — Print agent</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="admin-wrap">
+    <div class="page-head split">
+      <div>
+        <h1>Windows print agent</h1>
+        <p class="muted">Connect your shop PC so paid AutoPrint jobs route to your printers silently in the background.</p>
+      </div>
+      <div class="page-head-actions">
+        <span id="status"></span>
+      </div>
+    </div>
+
+    <div class="dash-grid equal">
+      <div class="card">
+        <div class="card-head">
+          <h2>
+            <span class="card-title-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            </span>
+            Connected PC &amp; printers
+          </h2>
+        </div>
+
+        <div class="media-banner contain">
+          <img src="../images/agent-setup.jpg" alt="Windows PC connected to AutoPrint printer">
+        </div>
+
+        <div class="status-tile" id="agent-tile">
+          <div class="kpi-icon" id="agent-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <div>
+            <strong id="agent-state-title">Checking agent status…</strong>
+            <span id="agent-state-sub">Polling shop connection every 5 seconds.</span>
+          </div>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-item">
+            <small>Black &amp; White printer</small>
+            <span id="bw-printer">Not selected</span>
+          </div>
+          <div class="meta-item">
+            <small>Colour printer</small>
+            <span id="color-printer">Not selected</span>
+          </div>
+        </div>
+
+        <div class="info-strip" id="test-strip" style="margin-top:12px">
+          <span id="test">Checking test page status…</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>
+            <span class="card-title-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            Pair this shop's PC
+          </h2>
+        </div>
+
+        <p class="muted">Enter this 8-digit code in the AutoPrint Windows agent. It works once, expires in 10 minutes, and replaces any previously paired PC (max 5 codes/hour).</p>
+
+        <div class="code-banner">
+          <div class="code" id="code">---- ----</div>
+          <p class="muted small" id="timer" style="margin-top:8px">Click below to generate a one-time pairing code.</p>
+        </div>
+
+        <div class="row" style="margin-top:12px">
+          <button type="button" id="gen">Generate new code</button>
+          <button type="button" class="ghost" id="copy-code" disabled>Copy code</button>
+        </div>
+
+        <div class="msg-banner" id="error" role="alert"></div>
+
+        <ol class="step-list" style="margin-top:20px">
+          <li><strong>Generate a code</strong>Click <em>Generate new code</em> above to get a fresh 8-digit pairing code.</li>
+          <li><strong>Connect in the Windows Agent</strong>Open the QR Print Agent app on your shop PC, paste the code, and click <em>Connect</em>.</li>
+          <li><strong>Pick printers &amp; test print</strong>Select your Black &amp; White (and optional Colour) printer, then click <em>Save and test print</em>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/admin/agent.js"></script>
+</body>
+</html>
