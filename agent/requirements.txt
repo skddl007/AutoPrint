@@ -1,5 +1,5 @@
-requests>=2.32,<3
-keyring>=25
-pystray>=0.19
-Pillow>=10
+requests
+keyring
+pystray
+Pillow
 pywin32>=306; sys_platform == "win32"
