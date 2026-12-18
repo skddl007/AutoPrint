@@ -153,7 +153,7 @@ def pricing(body: PricingIn, user: User = Depends(security.owner), db: Session =
 @router.get("/qr")
 def qr(user: User = Depends(security.shop_user), db: Session = Depends(get_db)):
     buf = io.BytesIO()
-    qrcode.make(f"{config.BASE_URL}/s/{db.get(Shop, user.shop_id).slug}").save(buf)
+    qrcode.make(config.absolute_url(f"s/{db.get(Shop, user.shop_id).slug}")).save(buf)
     return Response(buf.getvalue(), media_type="image/png")
 
 

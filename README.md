@@ -22,7 +22,23 @@ and tables, and asks you to create your admin login. After that the same command
 
 Open http://localhost:8000/platform/login.html
 
-## 2. Try the full flow
+The local `.env.example` uses `BASE_URL=http://localhost:8000`. Keep that value for local
+development; local QR codes and setup links will point back to your computer.
+
+## 2. Deploy on Render
+
+The `render.yaml` Blueprint config is set up for
+https://autoprint-w8q1.onrender.com. Create or update the Render service from this Blueprint,
+then provide these environment variables in Render:
+
+- `DATABASE_URL`: a reachable PostgreSQL connection URI
+- `ADMIN_PHONE` and `ADMIN_PASSWORD`: the initial platform administrator credentials
+
+Render runs database migrations and ensures the initial admin exists at startup. The deployment
+uses fake payments for testing (`APP_ENV=dev`, `PAYMENTS_MODE=fake`); configure Razorpay OAuth
+credentials and switch to production only when you're ready for real payments.
+
+## 3. Try the full flow
 
 1. Log in as admin and add a shop.
 2. Open the setup link in a private window: set the owner password and prices.
@@ -54,16 +70,18 @@ $env:PRINT_AGENT_FAKE="1"; $env:PRINT_SERVER="http://localhost:8000"
 
 It keeps running. "Prints" are written to `printed.log` in the `QRPrintAgent` folder.
 
-## 3. Build the real Windows agent
+## 4. Build the real Windows agent
 
-On a Windows PC:
-1. Set `DEFAULT_SERVER` in `agent/config.py` to your server URL.
-2. Put the 64-bit portable `SumatraPDF.exe` in `agent/vendor/`.
-3. Run `build.bat` inside `agent/`.
-4. Compile `installer.iss` with Inno Setup to get `PrintAgentSetup.exe`.
-5. Give that file to shops.
+On a Windows PC, the agent defaults to the Render URL above. To point a development agent at your
+local server, set `PRINT_SERVER=http://localhost:8000` before running it. For a different deployed
+server, update `DEFAULT_SERVER` in `agent/config.py` before building the executable.
 
-## 4. Go to production (Ubuntu VPS, no Docker)
+1. Put the 64-bit portable `SumatraPDF.exe` in `agent/vendor/`.
+2. Run `build.bat` inside `agent/`.
+3. Compile `installer.iss` with Inno Setup to get `PrintAgentSetup.exe`.
+4. Give that file to shops.
+
+## 5. Go to production (Ubuntu VPS, no Docker)
 
 1. Install Python 3.11+, PostgreSQL and a reverse proxy with HTTPS (Caddy or nginx).
 2. Copy this folder to the server and run `python3 start.py` once, then stop it with Ctrl+C.
@@ -89,7 +107,7 @@ On a Windows PC:
    ```
    Then `sudo systemctl enable --now qrprint` and point your proxy at `127.0.0.1:8000`.
 
-## 5. Before the first real shop
+## 6. Before the first real shop
 
 - [ ] Print B&W, colour and 2 copies on a real printer through the agent
 - [ ] Unplug the printer mid-job and check what the owner sees

@@ -68,7 +68,7 @@ $("#connect-rzp").onclick = () => {
 
 $("#s1").onsubmit = guard(async () => {
   await API.acceptInvite(token, $("#password").value);
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", "/setup.html");
   show(2);
 });
 
@@ -92,7 +92,7 @@ $("#skip").onclick = () => show(4);
     $("#pay-msg").textContent = errorParam;
   }
   if (stepParam || connectedParam || errorParam) {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", "/setup.html");
   }
 
   if (stepParam >= 2 && stepParam <= 5) {

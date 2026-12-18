@@ -25,7 +25,7 @@ def new_invite(db: Session, shop_id, phone: str) -> str:
     token = security.new_token()
     db.add(ShopInvite(shop_id=shop_id, owner_phone=phone, token_hash=security.hash_token(token),
                       expires_at=now() + timedelta(hours=72)))
-    return f"{config.BASE_URL}/setup.html#{token}"
+    return f"{config.absolute_url('setup.html')}#{token}"
 
 
 def get_shop(db, shop_id) -> Shop:
@@ -66,7 +66,7 @@ def shop_detail(shop_id: uuid.UUID, db: Session = Depends(get_db)):
     s = get_shop(db, shop_id)
     agent = svc.active_agent(db, s.id)
     return {"id": str(s.id), "name": s.name, "address": s.address, "status": s.status, "slug": s.slug,
-            "url": f"{config.BASE_URL}/s/{s.slug}",
+            "url": config.absolute_url(f"s/{s.slug}"),
             "phone": db.scalar(select(ShopInvite.owner_phone).where(ShopInvite.shop_id == s.id).limit(1)),
             "owner_set": db.scalar(select(User.id).where(User.shop_id == s.id, User.role == "owner")) is not None,
             "rates_set": s.rates_set, "payments": svc.payments_connected(db, s.id),
@@ -75,7 +75,7 @@ def shop_detail(shop_id: uuid.UUID, db: Session = Depends(get_db)):
 
 @router.get("/shops/{shop_id}/qr")
 def shop_qr(shop_id: uuid.UUID, format: str = "png", db: Session = Depends(get_db)):
-    url = f"{config.BASE_URL}/s/{get_shop(db, shop_id).slug}"
+    url = config.absolute_url(f"s/{get_shop(db, shop_id).slug}")
     buf = io.BytesIO()
     if format == "svg":
         qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage).save(buf)

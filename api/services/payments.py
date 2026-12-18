@@ -48,11 +48,11 @@ def verify_signature(body: bytes, signature: str, secret: str) -> bool:
 
 
 def redirect_uri() -> str:
-    return f"{config.BASE_URL}/admin/payments/callback"
+    return config.absolute_url("admin/payments/callback")
 
 
 def webhook_url() -> str:
-    return f"{config.BASE_URL}/webhooks/razorpay"
+    return config.absolute_url("webhooks/razorpay")
 
 
 def authorize_url(state: str) -> str:
