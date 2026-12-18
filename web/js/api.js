@@ -61,10 +61,11 @@ function adminNav(on) {
     agent: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>'
   };
   const items = [["orders", "Orders"], ["pricing", "Pricing"], ["qr", "QR"], ["payments", "Payments"], ["agent", "Agent"]];
+  const dlIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
   document.body.insertAdjacentHTML("afterbegin", `<nav class="nav"><div class="nav-inner">
     <a class="brand" href="orders.html"><img src="../images/logo.svg" alt="AutoPrint"><span>AutoPrint</span><span class="brand-role">Owner</span></a>
     <div class="nav-links">${items.map(([p, t]) =>
-      `<a href="${p}.html" class="${p === on ? "on" : ""}">${icons[p] || ""}<span>${t}</span></a>`).join("")}<a href="#" id="logout" class="logout-link"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Log out</span></a></div>
+      `<a href="${p}.html" class="${p === on ? "on" : ""}">${icons[p] || ""}<span>${t}</span></a>`).join("")}<a href="/download/agent.zip" download="agent.zip">${dlIcon}<span>Download Agent</span></a><a href="#" id="logout" class="logout-link"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Log out</span></a></div>
   </div></nav>`);
   $("#logout").onclick = async e => { e.preventDefault(); await API.logout(); location.href = "login.html"; };
 }

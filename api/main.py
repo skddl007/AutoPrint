@@ -3,8 +3,8 @@ import asyncio
 from contextlib import asynccontextmanager
 from urllib.parse import quote, urlparse
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
@@ -47,6 +47,14 @@ def qr_landing(slug: str):
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+@app.get("/download/agent.zip")
+def download_agent():
+    path = config.ROOT / "agent.zip"
+    if not path.is_file():
+        raise HTTPException(404, "Agent package not found")
+    return FileResponse(path, media_type="application/zip", filename="agent.zip")
 
 
 for r in (public.router, admin.router, agent.router, platform.router, platform.setup_router, webhooks.router):
