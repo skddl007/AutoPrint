@@ -1,6 +1,7 @@
 """All settings come from environment variables (see .env.example)."""
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,7 +29,11 @@ _load_dotenv()
 env = os.environ.get
 
 APP_ENV = env("APP_ENV", "dev")  # dev | production
-BASE_URL = (env("BASE_URL") or env("RENDER_EXTERNAL_URL") or "http://localhost:8000").rstrip("/")
+_base_url = env("BASE_URL", "").strip()
+_render_url = env("RENDER_EXTERNAL_URL", "").strip()
+if _render_url and _base_url and urlsplit(_base_url).hostname in {"localhost", "127.0.0.1", "::1"}:
+    _base_url = ""
+BASE_URL = (_base_url or _render_url or "http://localhost:8000").rstrip("/")
 DATABASE_URL = _normalize_db_url(env("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/printsaas"))
 SECRET_KEY = env("SECRET_KEY", "dev-only-change-me")
 
@@ -56,6 +61,10 @@ STUCK_PRINT_MIN = 5
 AGENT_OFFLINE_SEC = 60
 MAX_FILE_MB = 20
 MAX_PAGES = 500
+
+
+def absolute_url(path: str) -> str:
+    return f"{BASE_URL}/{path.lstrip('/')}"
 
 
 def check():

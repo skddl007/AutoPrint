@@ -13,6 +13,8 @@ services:
       # Switch to production only after setting PAYMENTS_MODE=oauth and Razorpay OAuth secrets.
       - key: APP_ENV
         value: dev
+      - key: BASE_URL
+        value: https://autoprint-w8q1.onrender.com
       # Paste your Aiven PostgreSQL Service URI (postgres://... or postgresql+psycopg://... with ?sslmode=require)
       - key: DATABASE_URL
         sync: false
