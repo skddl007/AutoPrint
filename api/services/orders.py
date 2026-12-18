@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..models import Agent, Order, ShopPaymentAccount, now
+from . import payments
 
 
 def move(order: Order, status: str):
@@ -35,11 +36,7 @@ def agent_online(agent) -> bool:
 
 
 def payments_connected(db: Session, shop_id) -> bool:
-    if config.PAYMENTS_MODE in ("fake", "keys"):
-        acct = db.get(ShopPaymentAccount, shop_id)
-        return bool(acct and acct.status == "connected")
-    acct = db.get(ShopPaymentAccount, shop_id)
-    return bool(acct and acct.status == "connected")
+    return payments.is_real_account(db.get(ShopPaymentAccount, shop_id))
 
 
 def accepting(db: Session, shop) -> bool:

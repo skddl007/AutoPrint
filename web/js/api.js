@@ -23,6 +23,7 @@ const API = {
   },
   pay: (t, method) => http("POST", "/public/orders/pay", { method }, tok(t)),
   fakePay: t => http("POST", "/public/orders/fake-pay", undefined, tok(t)),
+  verifyPay: (t, rzp) => http("POST", "/public/orders/verify", rzp, tok(t)),
   track: t => http("GET", "/public/orders/track", undefined, tok(t)),
   login: (phone, password) => http("POST", "/admin/login", { phone, password }),
   logout: () => http("POST", "/admin/logout"),
@@ -79,6 +80,14 @@ async function checkout(c, onFake) {
     s.onerror = () => no(new Error("Could not load Razorpay. Check your connection"));
     document.head.appendChild(s);
   });
-  return new Promise((ok, no) => new Razorpay({ key: c.key, order_id: c.order_id, amount: c.amount, currency: "INR",
-    handler: ok, modal: { ondismiss: () => no(new Error("Payment cancelled")) } }).open());
+  return new Promise((ok, no) => new Razorpay({
+    key: c.key,
+    order_id: c.order_id,
+    amount: c.amount,
+    currency: "INR",
+    name: c.shop_name || "AutoPrint",
+    description: "Self-service print order",
+    handler: ok,
+    modal: { ondismiss: () => no(new Error("Payment cancelled")) }
+  }).open());
 }

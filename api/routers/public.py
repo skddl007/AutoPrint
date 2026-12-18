@@ -90,9 +90,42 @@ def pay(body: PayIn, x_tracking_token: str = Header(...), db: Session = Depends(
         raise HTTPException(400, "Online payments start at ₹1. Please pay cash at the counter")
     order_id = order.id
     checkout = payments.create_order(db, order)
-    db.get(Order, order_id).rzp_order_id = checkout["order_id"]
+    refreshed = db.get(Order, order_id)
+    refreshed.rzp_order_id = checkout["order_id"]
+    shop = db.get(Shop, refreshed.shop_id)
+    checkout["shop_name"] = shop.name if shop else "AutoPrint"
     db.commit()
     return checkout
+
+
+class VerifyIn(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str = ""
+
+
+@router.post("/orders/verify")
+def verify_payment(body: VerifyIn, x_tracking_token: str = Header(...), db: Session = Depends(get_db)):
+    order = by_token(db, x_tracking_token, lock=True)
+    if order.paid:
+        return {"ok": True, "status": order.status}
+    if order.status not in ("PENDING_PAYMENT", "EXPIRED"):
+        raise HTTPException(409, "This order can no longer be paid")
+    order_id = order.id
+    captured = payments.verify_order_payment(
+        db, order, body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature
+    )
+    if not captured:
+        return {"ok": False, "pending": True}
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if order.paid:
+        return {"ok": True, "status": order.status}
+    if not db.scalar(select(Payment.id).where(Payment.rzp_payment_id == body.razorpay_payment_id)):
+        db.add(Payment(order_id=order.id, rzp_payment_id=body.razorpay_payment_id,
+                       amount=order.amount, status="captured"))
+    svc.after_payment(order, db.get(Shop, order.shop_id).auto_print_max_pages)
+    db.commit()
+    return {"ok": True, "status": order.status}
 
 
 @router.post("/orders/fake-pay")

@@ -3,7 +3,7 @@ import io
 import uuid
 from datetime import timedelta
 
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import qrcode
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -46,9 +46,19 @@ def logout(resp: Response):
 def status(user: User = Depends(security.shop_user), db: Session = Depends(get_db)):
     s = db.get(Shop, user.shop_id)
     agent = svc.active_agent(db, s.id)
+    acct = db.get(ShopPaymentAccount, s.id)
+    connected = payments.is_real_account(acct)
     return {"name": s.name, "slug": s.slug, "status": s.status, "bw_rate": s.bw_rate, "color_rate": s.color_rate,
             "auto_print_max_pages": s.auto_print_max_pages, "rates_set": s.rates_set,
-            "payments": svc.payments_connected(db, s.id), "payments_mode": config.PAYMENTS_MODE,
+            "payments": connected, "payments_mode": config.PAYMENTS_MODE,
+            "payments_configured": payments.mode_configured(),
+            "payments_status": "connected" if connected else (acct.status if acct and acct.status == "revoked" else "not_connected"),
+            "payments_account_id": acct.rzp_account_id if connected else None,
+            "payments_connected_at": acct.connected_at.isoformat() if connected and acct.connected_at else None,
+            "oauth_mode": config.RZP_OAUTH_MODE,
+            "oauth_redirect_uri": payments.redirect_uri(),
+            "webhook_url": payments.webhook_url(),
+            "webhook_configured": bool(config.RZP_WEBHOOK_SECRET),
             "agent_online": svc.agent_online(agent), "printers": agent.printers if agent else {},
             "test_printed": bool(agent and agent.test_printed)}
 
@@ -173,33 +183,54 @@ def pairing_code(user: User = Depends(security.owner), db: Session = Depends(get
 STATE_COOKIE = "rzp_state"
 
 
+def _payment_redirect(target: str, **params) -> RedirectResponse:
+    base = "/setup.html" if target == "setup" else "/admin/payments.html"
+    q = {"step": "3", **params} if target == "setup" else params
+    clean = {k: v for k, v in q.items() if v}
+    url = f"{base}?{urlencode(clean)}" if clean else base
+    resp = RedirectResponse(url, 303)
+    resp.delete_cookie(STATE_COOKIE, path="/admin/payments")
+    return resp
+
+
 @router.get("/payments/connect")
-def payments_connect(user: User = Depends(security.owner), db: Session = Depends(get_db)):
+def payments_connect(next: str = "payments", user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    target = "setup" if next == "setup" else "payments"
     if config.PAYMENTS_MODE != "oauth":
         payments.fake_connect(db, user.shop_id)
-        return RedirectResponse("/admin/payments.html", 303)
+        return _payment_redirect(target, connected="1")
+    if not payments.oauth_configured():
+        return _payment_redirect(target, error="Razorpay OAuth app credentials (RZP_CLIENT_ID and RZP_CLIENT_SECRET) are not configured on the server.")
     state = security.new_token()
     resp = RedirectResponse(payments.authorize_url(state), 303)
-    resp.set_cookie(STATE_COOKIE, security.encrypt(f"{state}|{user.shop_id}"), max_age=600, httponly=True,
+    resp.set_cookie(STATE_COOKIE, security.encrypt(f"{state}|{user.shop_id}|{target}"), max_age=600, httponly=True,
                     samesite="lax", secure=config.APP_ENV == "production", path="/admin/payments")
     return resp
 
 
 @router.get("/payments/callback")
-def payments_callback(request: Request, state: str = "", code: str = "", user: User = Depends(security.owner),
+def payments_callback(request: Request, state: str = "", code: str = "", error: str = "",
+                      error_description: str = "", user: User = Depends(security.owner),
                       db: Session = Depends(get_db)):
+    target = "payments"
     try:
-        saved, shop_id = security.decrypt(request.cookies.get(STATE_COOKIE, "")).split("|")
+        parts = security.decrypt(request.cookies.get(STATE_COOKIE, "")).split("|")
+        saved, shop_id = parts[0], parts[1]
+        if len(parts) > 2 and parts[2] == "setup":
+            target = "setup"
     except Exception:
-        raise HTTPException(400, "Connection session expired. Try again")
+        return _payment_redirect(target, error="Connection session expired. Please try authorizing again.")
     if not state or saved != state or shop_id != str(user.shop_id):
-        raise HTTPException(400, "Connection could not be verified. Try again")
+        return _payment_redirect(target, error="Connection could not be verified. Please try again.")
+    if error:
+        return _payment_redirect(target, error=error_description or "Razorpay authorization was cancelled or denied.")
     if not code:
-        return RedirectResponse("/admin/payments.html", 303)
-    payments.connect(db, user.shop_id, code)
-    resp = RedirectResponse("/admin/payments.html", 303)
-    resp.delete_cookie(STATE_COOKIE, path="/admin/payments")
-    return resp
+        return _payment_redirect(target, error="Razorpay did not return an authorization code. Please try again.")
+    try:
+        payments.connect(db, user.shop_id, code)
+    except HTTPException as exc:
+        return _payment_redirect(target, error=str(exc.detail))
+    return _payment_redirect(target, connected="1")
 
 
 @router.delete("/payments")

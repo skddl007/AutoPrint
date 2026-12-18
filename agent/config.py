@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 # Change this to your domain before building the .exe
-DEFAULT_SERVER = "http://localhost:8000"
+DEFAULT_SERVER = "https://autoprint-w8q1.onrender.com/"
 SERVER = os.environ.get("PRINT_SERVER", DEFAULT_SERVER).rstrip("/")
 FAKE = os.environ.get("PRINT_AGENT_FAKE") == "1"  # for testing without a printer
 

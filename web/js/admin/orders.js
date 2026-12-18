@@ -98,10 +98,26 @@ async function refresh() {
   $("#updated-at").textContent = `Updated ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
 }
 
-async function checkAgentStatus() {
+async function checkSetupStatus() {
   try {
     const s = await API.me();
     $("#agent-warn").classList.toggle("hide", Boolean(s.agent_online));
+    const sw = $("#setup-warn");
+    if (!s.rates_set) {
+      $("#setup-warn-title").textContent = "Print pricing not configured";
+      $("#setup-warn-sub").textContent = "Set your B&W and colour per-page rates to finish shop setup.";
+      $("#setup-warn-link").textContent = "Set pricing";
+      $("#setup-warn-link").href = "pricing.html";
+      sw.classList.remove("hide");
+    } else if (!s.payments) {
+      $("#setup-warn-title").textContent = "Razorpay authorization incomplete";
+      $("#setup-warn-sub").textContent = "Authorize your shop's Razorpay account so customers can pay online via UPI & cards.";
+      $("#setup-warn-link").textContent = "Authorize Razorpay";
+      $("#setup-warn-link").href = "payments.html";
+      sw.classList.remove("hide");
+    } else {
+      sw.classList.add("hide");
+    }
   } catch {}
 }
 
@@ -137,6 +153,6 @@ $("#rows").onclick = async e => {
 };
 
 refresh();
-checkAgentStatus();
+checkSetupStatus();
 setInterval(refresh, 3000);
-setInterval(checkAgentStatus, 15000);
+setInterval(checkSetupStatus, 15000);

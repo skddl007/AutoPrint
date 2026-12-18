@@ -30,7 +30,12 @@ async function submit(method) {
       }
     }
     const c = await API.pay(order.token, method);
-    if (c.mode !== "cash") await checkout(c, () => API.fakePay(order.token));
+    if (c.mode !== "cash") {
+      const res = await checkout(c, () => API.fakePay(order.token));
+      if (c.mode === "razorpay" && res?.razorpay_payment_id) {
+        await API.verifyPay(order.token, res);
+      }
+    }
     location.href = "track.html#" + order.token;
   } catch (e) { $("#error").textContent = e.message; busy = false; render(); }
 }
