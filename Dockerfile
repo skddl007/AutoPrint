@@ -8,8 +8,8 @@ WORKDIR /app
 
 # Install Python dependencies first for better Docker layer caching
 COPY api/requirements.txt ./api/requirements.txt
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r api/requirements.txt
+RUN pip install --no-cache-dir --default-timeout=120 --retries 5 --upgrade pip && \
+    pip install --no-cache-dir --default-timeout=120 --retries 5 -r api/requirements.txt
 
 # Copy application code, static frontend, migrations, and optional agent package
 COPY alembic.ini ./

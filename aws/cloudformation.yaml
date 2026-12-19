@@ -630,7 +630,7 @@ Outputs:
     Value: !GetAtt EcsExpressService.Endpoint
   ServiceUrl:
     Description: ECS Express Mode HTTPS URL
-    Value: !Sub "https://${EcsExpressService.Endpoint}"
+    Value: !GetAtt EcsExpressService.Endpoint
   EcsExpressServiceArn:
     Description: ARN of the ECS Express Mode Service
     Value: !GetAtt EcsExpressService.ServiceArn

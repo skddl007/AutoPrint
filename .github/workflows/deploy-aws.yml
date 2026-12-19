@@ -10,8 +10,6 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "alembic.ini"
-      - "requirements.txt"
-      - "start.py"
       - "agent.zip"
   workflow_dispatch:
 
@@ -64,8 +62,12 @@ jobs:
             --output text)
           SERVICE_URL=$(aws cloudformation describe-stacks \
             --stack-name "$STACK_NAME" \
-            --query "Stacks[0].Outputs[?OutputKey=='ServiceUrl'].OutputValue" \
+            --query "Stacks[0].Outputs[?OutputKey=='ServiceEndpoint'].OutputValue" \
             --output text)
+          SERVICE_URL="${SERVICE_URL%/}"
+          if [[ "$SERVICE_URL" != http* ]]; then
+            SERVICE_URL="https://${SERVICE_URL}"
+          fi
 
           aws ecs update-service \
             --cluster "$CLUSTER_NAME" \

@@ -7,6 +7,10 @@
   builds & pushes the Docker image to Amazon ECR, deploys or updates the CloudFormation stack,
   and automatically sets BASE_URL to the ECS Express Mode HTTPS URL if no custom domain is provided.
 #>
+param(
+    [switch]$SkipBuild
+)
+
 $ErrorActionPreference = "Stop"
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -105,7 +109,7 @@ $AccountId = & $AwsCmd sts get-caller-identity --query Account --output text
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($AccountId)) {
     throw "AWS CLI is not authenticated. Run 'aws login' first."
 }
-if (-not (Test-ExternalOk { docker info })) {
+if (-not $SkipBuild -and -not (Test-ExternalOk { docker info })) {
     throw "Docker daemon is not running. Start Docker Desktop first."
 }
 
@@ -131,39 +135,43 @@ if (-not (Test-ExternalOk { & $AwsCmd ecr describe-repositories --repository-nam
     }
 }
 
-Write-Host "==> Logging into ECR and building linux/amd64 container..." -ForegroundColor Cyan
-$PrevDockerConfig = $env:DOCKER_CONFIG
-$TempDockerConfig = Join-Path ([System.IO.Path]::GetTempPath()) ("qrprint-docker-" + [Guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $TempDockerConfig -Force | Out-Null
-try {
-    $env:DOCKER_CONFIG = $TempDockerConfig
-    $EcrPass = (& $AwsCmd ecr get-login-password --region $Region | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($EcrPass)) { throw "Failed to get ECR login password." }
+if ($SkipBuild) {
+    Write-Host "==> Skipping Docker build/push (-SkipBuild); deploying $ImageLatest..." -ForegroundColor Yellow
+} else {
+    Write-Host "==> Logging into ECR and building linux/amd64 container..." -ForegroundColor Cyan
+    $PrevDockerConfig = $env:DOCKER_CONFIG
+    $TempDockerConfig = Join-Path ([System.IO.Path]::GetTempPath()) ("qrprint-docker-" + [Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $TempDockerConfig -Force | Out-Null
+    try {
+        $env:DOCKER_CONFIG = $TempDockerConfig
+        $EcrPass = (& $AwsCmd ecr get-login-password --region $Region | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($EcrPass)) { throw "Failed to get ECR login password." }
 
-    $AuthBytes = [System.Text.Encoding]::UTF8.GetBytes("AWS:$EcrPass")
-    $AuthB64 = [Convert]::ToBase64String($AuthBytes)
-    $DockerCfgJson = @{
-        auths = @{
-            $Registry = @{ auth = $AuthB64 }
-            "https://$Registry" = @{ auth = $AuthB64 }
+        $AuthBytes = [System.Text.Encoding]::UTF8.GetBytes("AWS:$EcrPass")
+        $AuthB64 = [Convert]::ToBase64String($AuthBytes)
+        $DockerCfgJson = @{
+            auths = @{
+                $Registry = @{ auth = $AuthB64 }
+                "https://$Registry" = @{ auth = $AuthB64 }
+            }
+        } | ConvertTo-Json -Depth 4
+        [System.IO.File]::WriteAllText((Join-Path $TempDockerConfig "config.json"), $DockerCfgJson)
+
+        docker --config $TempDockerConfig build --platform linux/amd64 --load -t $ImageLatest -t $ImageTagged .
+        if ($LASTEXITCODE -ne 0) { throw "Docker build failed." }
+
+        docker --config $TempDockerConfig push $ImageLatest
+        if ($LASTEXITCODE -ne 0) { throw "Docker push (:latest) failed." }
+        docker --config $TempDockerConfig push $ImageTagged
+        if ($LASTEXITCODE -ne 0) { throw "Docker push (:$GitSha) failed." }
+    } finally {
+        if ($null -eq $PrevDockerConfig) {
+            Remove-Item Env:DOCKER_CONFIG -ErrorAction SilentlyContinue
+        } else {
+            $env:DOCKER_CONFIG = $PrevDockerConfig
         }
-    } | ConvertTo-Json -Depth 4
-    [System.IO.File]::WriteAllText((Join-Path $TempDockerConfig "config.json"), $DockerCfgJson)
-
-    docker --config $TempDockerConfig build --platform linux/amd64 -t $ImageLatest -t $ImageTagged .
-    if ($LASTEXITCODE -ne 0) { throw "Docker build failed." }
-
-    docker --config $TempDockerConfig push $ImageLatest
-    if ($LASTEXITCODE -ne 0) { throw "Docker push (:latest) failed." }
-    docker --config $TempDockerConfig push $ImageTagged
-    if ($LASTEXITCODE -ne 0) { throw "Docker push (:$GitSha) failed." }
-} finally {
-    if ($null -eq $PrevDockerConfig) {
-        Remove-Item Env:DOCKER_CONFIG -ErrorAction SilentlyContinue
-    } else {
-        $env:DOCKER_CONFIG = $PrevDockerConfig
+        Remove-Item -Path $TempDockerConfig -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Remove-Item -Path $TempDockerConfig -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # Check if CloudFormation stack already exists
