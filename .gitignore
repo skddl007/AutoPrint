@@ -1,4 +1,5 @@
 .env
+aws/deploy.env
 .venv/
 agent/.venv/
 __pycache__/

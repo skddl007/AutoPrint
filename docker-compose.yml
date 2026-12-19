@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: printsaas
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d printsaas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: dev
+      BASE_URL: http://localhost:8000
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/printsaas
+      SECRET_KEY: local-docker-dev-secret-change-in-production-32chars
+      STORAGE: local
+      PAYMENTS_MODE: fake
+      ADMIN_PHONE: "9999999999"
+      ADMIN_PASSWORD: changeme123
+      FILE_TTL_MIN: "30"
+      CLEANUP_EVERY_SEC: "300"
+    volumes:
+      - ./storage:/app/storage
+
+volumes:
+  pgdata:

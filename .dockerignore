@@ -1,0 +1,20 @@
+.git
+.github
+.venv
+agent
+storage
+aws
+.env
+.env.*
+!.env.example
+__pycache__
+**/__pycache__
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db
+Scan to AutoPrint Logo.png
+docker-compose.yml
+README.md
+render.yaml
+start.py

@@ -38,8 +38,13 @@ class Local:
 class S3:
     def __init__(self):
         import boto3
-        self.c = boto3.client("s3", endpoint_url=config.S3_ENDPOINT, region_name=config.S3_REGION,
-                              aws_access_key_id=config.S3_ACCESS_KEY, aws_secret_access_key=config.S3_SECRET_KEY)
+        kwargs = {"region_name": config.S3_REGION}
+        if config.S3_ENDPOINT:
+            kwargs["endpoint_url"] = config.S3_ENDPOINT
+        if config.S3_ACCESS_KEY and config.S3_SECRET_KEY:
+            kwargs["aws_access_key_id"] = config.S3_ACCESS_KEY
+            kwargs["aws_secret_access_key"] = config.S3_SECRET_KEY
+        self.c = boto3.client("s3", **kwargs)
         self.b = config.S3_BUCKET
 
     def put(self, data: bytes) -> str:

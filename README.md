@@ -25,7 +25,19 @@ Open http://localhost:8000/platform/login.html
 The local `.env.example` uses `BASE_URL=http://localhost:8000`. Keep that value for local
 development; local QR codes and setup links will point back to your computer.
 
-## 2. Deploy on Render
+## 2. Deploy on AWS (Recommended: App Runner + RDS + S3)
+
+Full Infrastructure-as-Code (CloudFormation), Dockerfile, deploy scripts, and GitHub Actions CI/CD live in `aws/`:
+
+- Read [`aws/README.md`](aws/README.md) for the complete walkthrough.
+- Quick start on Windows PowerShell:
+  ```powershell
+  Copy-Item aws\deploy.env.example aws\deploy.env
+  # Fill in ADMIN_PHONE (and optionally custom domain / Razorpay keys)
+  .\aws\deploy.ps1
+  ```
+
+## 3. Deploy on Render
 
 The `render.yaml` Blueprint config is set up for
 https://autoprint-w8q1.onrender.com. Create or update the Render service from this Blueprint,

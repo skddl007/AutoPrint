@@ -1,0 +1,615 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  QR Print SaaS on AWS: App Runner (single-worker FastAPI + static web),
+  Amazon RDS PostgreSQL 16, Amazon S3 temporary print storage (1-day tmp/ expiry),
+  Secrets Manager, and VPC networking in ap-south-1.
+
+Parameters:
+  AppName:
+    Type: String
+    Default: qr-print
+    AllowedPattern: "^[a-z0-9-]+$"
+    ConstraintDescription: Lowercase letters, numbers, and hyphens only.
+
+  EnvironmentName:
+    Type: String
+    Default: prod
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+
+  ImageUri:
+    Type: String
+    Description: Full ECR image URI (e.g. 123456789012.dkr.ecr.ap-south-1.amazonaws.com/qr-print:latest).
+
+  AppEnv:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - production
+    Description: Keep dev until HTTPS BaseUrl and Razorpay OAuth credentials are configured; then switch to production.
+
+  BaseUrl:
+    Type: String
+    Default: ""
+    Description: Public HTTPS URL (custom domain or https://<ServiceUrl>). Leave blank on first create; deploy script updates it automatically.
+
+  NetworkMode:
+    Type: String
+    Default: private-nat
+    AllowedValues:
+      - private-nat
+      - public-db-dev
+    Description: >
+      private-nat = Private RDS + App Runner VPC Connector + NAT Gateway + S3 Gateway Endpoint (recommended).
+      public-db-dev = Public RDS (SSL) + App Runner default egress (no NAT Gateway cost, dev/testing only).
+
+  DBInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues:
+      - db.t4g.micro
+      - db.t4g.small
+      - db.t4g.medium
+      - db.t3.micro
+      - db.t3.small
+
+  DBAllocatedStorage:
+    Type: Number
+    Default: 20
+    MinValue: 20
+    MaxValue: 1000
+
+  DBUsername:
+    Type: String
+    Default: printsaas
+    AllowedPattern: "^[a-zA-Z][a-zA-Z0-9_]*$"
+
+  DBPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    AllowedPattern: "^[A-Za-z0-9]+$"
+    ConstraintDescription: Alphanumeric only (12+ chars) so DATABASE_URL requires no percent-encoding.
+
+  SecretKey:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Random 32+ character signing/encryption key.
+
+  AdminPhone:
+    Type: String
+    Default: ""
+    Description: Initial platform superadmin phone number (used once if no superadmin exists).
+
+  AdminPassword:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Initial platform superadmin password (8+ chars, used once if no superadmin exists).
+
+  PaymentsMode:
+    Type: String
+    Default: fake
+    AllowedValues:
+      - fake
+      - keys
+      - oauth
+
+  RzpKeyId:
+    Type: String
+    Default: ""
+
+  RzpKeySecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+
+  RzpWebhookSecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+
+  RzpClientId:
+    Type: String
+    Default: ""
+
+  RzpClientSecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+
+  RzpOauthMode:
+    Type: String
+    Default: live
+    AllowedValues:
+      - live
+      - test
+
+  FileTtlMin:
+    Type: String
+    Default: "30"
+
+  CleanupEverySec:
+    Type: String
+    Default: "300"
+
+Conditions:
+  UsePrivateVpc: !Equals [!Ref NetworkMode, "private-nat"]
+  UsePublicDbDev: !Equals [!Ref NetworkMode, "public-db-dev"]
+  HasBaseUrl: !Not [!Equals [!Ref BaseUrl, ""]]
+  HasAdminPassword: !Not [!Equals [!Ref AdminPassword, ""]]
+  HasRzpKeySecret: !Not [!Equals [!Ref RzpKeySecret, ""]]
+  HasRzpWebhookSecret: !Not [!Equals [!Ref RzpWebhookSecret, ""]]
+  HasRzpClientSecret: !Not [!Equals [!Ref RzpClientSecret, ""]]
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # VPC & Networking
+  # ---------------------------------------------------------------------------
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-vpc"
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-igw"
+
+  VPCGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPC
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      CidrBlock: 10.0.1.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-public-a"
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      CidrBlock: 10.0.2.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-public-b"
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      CidrBlock: 10.0.11.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-private-a"
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      CidrBlock: 10.0.12.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-private-b"
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-public-rt"
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: VPCGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetARouteTableAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnetBRouteTableAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  NatEIP:
+    Type: AWS::EC2::EIP
+    Condition: UsePrivateVpc
+    DependsOn: VPCGatewayAttachment
+    Properties:
+      Domain: vpc
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Condition: UsePrivateVpc
+    Properties:
+      AllocationId: !GetAtt NatEIP.AllocationId
+      SubnetId: !Ref PublicSubnetA
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-nat"
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Condition: UsePrivateVpc
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: !Sub "${AppName}-${EnvironmentName}-private-rt"
+
+  PrivateRoute:
+    Type: AWS::EC2::Route
+    Condition: UsePrivateVpc
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  PrivateSubnetARouteTableAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: UsePrivateVpc
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnetBRouteTableAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: UsePrivateVpc
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRouteTable
+
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: UsePrivateVpc
+    Properties:
+      VpcId: !Ref VPC
+      VpcEndpointType: Gateway
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      RouteTableIds:
+        - !Ref PrivateRouteTable
+
+  # ---------------------------------------------------------------------------
+  # Security Groups
+  # ---------------------------------------------------------------------------
+  AppRunnerVpcConnectorSG:
+    Type: AWS::EC2::SecurityGroup
+    Condition: UsePrivateVpc
+    Properties:
+      GroupDescription: Egress security group for App Runner VPC Connector
+      VpcId: !Ref VPC
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PostgreSQL access for QR Print SaaS
+      VpcId: !Ref VPC
+
+  DBIngressFromVpcConnector:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: UsePrivateVpc
+    Properties:
+      GroupId: !Ref DBSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !Ref AppRunnerVpcConnectorSG
+
+  DBIngressPublicDev:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: UsePublicDbDev
+    Properties:
+      GroupId: !Ref DBSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      CidrIp: 0.0.0.0/0
+
+  # ---------------------------------------------------------------------------
+  # Amazon RDS PostgreSQL 16
+  # ---------------------------------------------------------------------------
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnets for QR Print PostgreSQL
+      SubnetIds: !If
+        - UsePrivateVpc
+        - [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+        - [!Ref PublicSubnetA, !Ref PublicSubnetB]
+
+  DBInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: !Sub "${AppName}-${EnvironmentName}-pg"
+      Engine: postgres
+      EngineVersion: "16"
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: !Ref DBAllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: printsaas
+      MasterUsername: !Ref DBUsername
+      MasterUserPassword: !Ref DBPassword
+      VPCSecurityGroups:
+        - !Ref DBSecurityGroup
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      PubliclyAccessible: !If [UsePublicDbDev, true, false]
+      BackupRetentionPeriod: 7
+      MultiAZ: false
+      DeletionProtection: false
+
+  # ---------------------------------------------------------------------------
+  # Amazon S3 (Temporary print files, 1-day lifecycle expiry under tmp/)
+  # ---------------------------------------------------------------------------
+  PrintFilesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${AppName}-${EnvironmentName}-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Suspended
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireTempPrints
+            Prefix: tmp/
+            Status: Enabled
+            ExpirationInDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  # ---------------------------------------------------------------------------
+  # Secrets Manager
+  # ---------------------------------------------------------------------------
+  DatabaseUrlSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-database-url"
+      SecretString: !Sub "postgresql+psycopg://${DBUsername}:${DBPassword}@${DBInstance.Endpoint.Address}:${DBInstance.Endpoint.Port}/printsaas?sslmode=require"
+
+  AppSecretKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-secret-key"
+      SecretString: !Ref SecretKey
+
+  AdminPasswordSecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasAdminPassword
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-admin-password"
+      SecretString: !Ref AdminPassword
+
+  RzpKeySecretObj:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasRzpKeySecret
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-rzp-key-secret"
+      SecretString: !Ref RzpKeySecret
+
+  RzpWebhookSecretObj:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasRzpWebhookSecret
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-rzp-webhook-secret"
+      SecretString: !Ref RzpWebhookSecret
+
+  RzpClientSecretObj:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasRzpClientSecret
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-rzp-client-secret"
+      SecretString: !Ref RzpClientSecret
+
+  # ---------------------------------------------------------------------------
+  # IAM Roles for App Runner
+  # ---------------------------------------------------------------------------
+  AppRunnerECRAccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-${EnvironmentName}-apprunner-ecr-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: build.apprunner.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSAppRunnerServicePolicyForECRAccess
+
+  AppRunnerInstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-${EnvironmentName}-apprunner-instance-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: tasks.apprunner.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PrintFilesS3AndSecretsAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !Sub "arn:aws:s3:::${PrintFilesBucket}"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub "arn:aws:s3:::${PrintFilesBucket}/tmp/*"
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AppName}-${EnvironmentName}-*"
+
+  # ---------------------------------------------------------------------------
+  # App Runner VPC Connector, Auto Scaling (single worker), and Service
+  # ---------------------------------------------------------------------------
+  AppRunnerVpcConnector:
+    Type: AWS::AppRunner::VpcConnector
+    Condition: UsePrivateVpc
+    Properties:
+      VpcConnectorName: !Sub "${AppName}-${EnvironmentName}-vpc-conn"
+      Subnets:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+      SecurityGroups:
+        - !Ref AppRunnerVpcConnectorSG
+
+  AppRunnerAutoScalingConfig:
+    Type: AWS::AppRunner::AutoScalingConfiguration
+    Properties:
+      AutoScalingConfigurationName: !Sub "${AppName}-${EnvironmentName}-single"
+      MaxConcurrency: 100
+      MinSize: 1
+      MaxSize: 1
+
+  AppRunnerService:
+    Type: AWS::AppRunner::Service
+    DependsOn:
+      - DBInstance
+    Properties:
+      ServiceName: !Sub "${AppName}-${EnvironmentName}"
+      SourceConfiguration:
+        AuthenticationConfiguration:
+          AccessRoleArn: !GetAtt AppRunnerECRAccessRole.Arn
+        AutoDeploymentsEnabled: true
+        ImageRepository:
+          ImageIdentifier: !Ref ImageUri
+          ImageRepositoryType: ECR
+          ImageConfiguration:
+            Port: "8000"
+            RuntimeEnvironmentVariables:
+              - Name: APP_ENV
+                Value: !Ref AppEnv
+              - Name: BASE_URL
+                Value: !If [HasBaseUrl, !Ref BaseUrl, "http://localhost:8000"]
+              - Name: STORAGE
+                Value: s3
+              - Name: S3_BUCKET
+                Value: !Ref PrintFilesBucket
+              - Name: S3_REGION
+                Value: !Ref AWS::Region
+              - Name: PAYMENTS_MODE
+                Value: !Ref PaymentsMode
+              - Name: RZP_KEY_ID
+                Value: !Ref RzpKeyId
+              - Name: RZP_CLIENT_ID
+                Value: !Ref RzpClientId
+              - Name: RZP_OAUTH_MODE
+                Value: !Ref RzpOauthMode
+              - Name: ADMIN_PHONE
+                Value: !Ref AdminPhone
+              - Name: FILE_TTL_MIN
+                Value: !Ref FileTtlMin
+              - Name: CLEANUP_EVERY_SEC
+                Value: !Ref CleanupEverySec
+            RuntimeEnvironmentSecrets:
+              - Name: DATABASE_URL
+                Value: !Ref DatabaseUrlSecret
+              - Name: SECRET_KEY
+                Value: !Ref AppSecretKeySecret
+              - !If
+                - HasAdminPassword
+                - Name: ADMIN_PASSWORD
+                  Value: !Ref AdminPasswordSecret
+                - !Ref AWS::NoValue
+              - !If
+                - HasRzpKeySecret
+                - Name: RZP_KEY_SECRET
+                  Value: !Ref RzpKeySecretObj
+                - !Ref AWS::NoValue
+              - !If
+                - HasRzpWebhookSecret
+                - Name: RZP_WEBHOOK_SECRET
+                  Value: !Ref RzpWebhookSecretObj
+                - !Ref AWS::NoValue
+              - !If
+                - HasRzpClientSecret
+                - Name: RZP_CLIENT_SECRET
+                  Value: !Ref RzpClientSecretObj
+                - !Ref AWS::NoValue
+      InstanceConfiguration:
+        Cpu: "1024"
+        Memory: "2048"
+        InstanceRoleArn: !GetAtt AppRunnerInstanceRole.Arn
+      HealthCheckConfiguration:
+        Protocol: HTTP
+        Path: /health
+        Interval: 10
+        Timeout: 5
+        HealthyThreshold: 1
+        UnhealthyThreshold: 5
+      NetworkConfiguration:
+        EgressConfiguration:
+          EgressType: !If [UsePrivateVpc, "VPC", "DEFAULT"]
+          VpcConnectorArn: !If [UsePrivateVpc, !GetAtt AppRunnerVpcConnector.VpcConnectorArn, !Ref "AWS::NoValue"]
+      AutoScalingConfigurationArn: !GetAtt AppRunnerAutoScalingConfig.AutoScalingConfigurationArn
+
+Outputs:
+  ServiceUrl:
+    Description: Default App Runner HTTPS URL
+    Value: !Sub "https://${AppRunnerService.ServiceUrl}"
+  AppRunnerServiceArn:
+    Description: ARN of the App Runner Service
+    Value: !GetAtt AppRunnerService.ServiceArn
+  PrintFilesBucketName:
+    Description: Private S3 bucket for temporary PDF print jobs
+    Value: !Ref PrintFilesBucket
+  DatabaseEndpoint:
+    Description: RDS PostgreSQL endpoint address
+    Value: !GetAtt DBInstance.Endpoint.Address
+  DatabaseUrlSecretArn:
+    Description: Secrets Manager ARN containing DATABASE_URL
+    Value: !Ref DatabaseUrlSecret

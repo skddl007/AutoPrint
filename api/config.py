@@ -43,7 +43,7 @@ S3_ENDPOINT = env("S3_ENDPOINT") or None
 S3_BUCKET = env("S3_BUCKET", "")
 S3_ACCESS_KEY = env("S3_ACCESS_KEY", "")
 S3_SECRET_KEY = env("S3_SECRET_KEY", "")
-S3_REGION = env("S3_REGION", "auto")
+S3_REGION = env("S3_REGION") or env("AWS_REGION") or "auto"
 
 # fake  = no Razorpay, a simulated payment (local development only)
 # keys  = one Razorpay TEST account for all shops (Phase 6 testing)
@@ -85,6 +85,8 @@ def check():
         problems.append("Razorpay OAuth credentials and webhook secret are required")
     if not (PLATFORM_RZP_KEY_ID and PLATFORM_RZP_KEY_SECRET):
         problems.append("Razorpay API keys (RZP_KEY_ID and RZP_KEY_SECRET) are required for shop subscriptions")
+    if STORAGE == "s3" and not S3_BUCKET:
+        problems.append("S3_BUCKET is required when STORAGE=s3")
     if problems:
         raise RuntimeError("Refusing to start in production:\n- " + "\n- ".join(problems))
 
