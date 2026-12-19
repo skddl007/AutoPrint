@@ -183,7 +183,7 @@ if (-not $StackExists) {
     $Params = @(
         "ParameterKey=AppName,ParameterValue=$AppName"
         "ParameterKey=EnvironmentName,ParameterValue=$EnvName"
-        "ParameterKey=ImageUri,ParameterValue=$ImageTagged"
+        "ParameterKey=ImageUri,ParameterValue=$ImageLatest"
         "ParameterKey=TaskCpu,ParameterValue=$TaskCpu"
         "ParameterKey=TaskMemory,ParameterValue=$TaskMemory"
         "ParameterKey=AppEnv,ParameterValue=$AppEnv"
@@ -229,7 +229,7 @@ else {
     $Params = @(
         "ParameterKey=AppName,ParameterValue=$AppName"
         "ParameterKey=EnvironmentName,ParameterValue=$EnvName"
-        "ParameterKey=ImageUri,ParameterValue=$ImageTagged"
+        "ParameterKey=ImageUri,ParameterValue=$ImageLatest"
         "ParameterKey=TaskCpu,ParameterValue=$TaskCpu"
         "ParameterKey=TaskMemory,ParameterValue=$TaskMemory"
         "ParameterKey=AppEnv,ParameterValue=$AppEnv"
@@ -308,6 +308,7 @@ if (-not $BaseUrl -and $ServiceUrl) {
         "ParameterKey=NetworkMode,UsePreviousValue=true"
         "ParameterKey=DBInstanceClass,UsePreviousValue=true"
         "ParameterKey=DBAllocatedStorage,UsePreviousValue=true"
+        "ParameterKey=DBBackupRetentionPeriod,UsePreviousValue=true"
         "ParameterKey=DBUsername,UsePreviousValue=true"
         "ParameterKey=DBPassword,UsePreviousValue=true"
         "ParameterKey=SecretKey,UsePreviousValue=true"

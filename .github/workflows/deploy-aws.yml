@@ -10,6 +10,8 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "alembic.ini"
+      - "requirements.txt"
+      - "start.py"
       - "agent.zip"
   workflow_dispatch:
 

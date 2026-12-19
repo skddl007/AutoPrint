@@ -87,6 +87,13 @@ Parameters:
     MinValue: 20
     MaxValue: 1000
 
+  DBBackupRetentionPeriod:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    MaxValue: 35
+    Description: Automated RDS backup retention in days (AWS Free Tier plan allows max 1 day).
+
   DBUsername:
     Type: String
     Default: printsaas
@@ -386,7 +393,7 @@ Resources:
         - !Ref DBSecurityGroup
       DBSubnetGroupName: !Ref DBSubnetGroup
       PubliclyAccessible: !If [UsePublicDbDev, true, false]
-      BackupRetentionPeriod: 7
+      BackupRetentionPeriod: !Ref DBBackupRetentionPeriod
       MultiAZ: false
       DeletionProtection: false
 

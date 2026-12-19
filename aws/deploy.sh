@@ -97,7 +97,7 @@ if ! aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$RE
     --parameters \
       "ParameterKey=AppName,ParameterValue=$APP_NAME" \
       "ParameterKey=EnvironmentName,ParameterValue=$ENV_NAME" \
-      "ParameterKey=ImageUri,ParameterValue=$IMAGE_TAGGED" \
+      "ParameterKey=ImageUri,ParameterValue=$IMAGE_LATEST" \
       "ParameterKey=TaskCpu,ParameterValue=$TASK_CPU" \
       "ParameterKey=TaskMemory,ParameterValue=$TASK_MEMORY" \
       "ParameterKey=AppEnv,ParameterValue=$APP_ENV_VAL" \
@@ -132,7 +132,7 @@ else
     --parameters \
       "ParameterKey=AppName,ParameterValue=$APP_NAME" \
       "ParameterKey=EnvironmentName,ParameterValue=$ENV_NAME" \
-      "ParameterKey=ImageUri,ParameterValue=$IMAGE_TAGGED" \
+      "ParameterKey=ImageUri,ParameterValue=$IMAGE_LATEST" \
       "ParameterKey=TaskCpu,ParameterValue=$TASK_CPU" \
       "ParameterKey=TaskMemory,ParameterValue=$TASK_MEMORY" \
       "ParameterKey=AppEnv,ParameterValue=$APP_ENV_VAL" \
@@ -194,6 +194,7 @@ if [[ -z "$BASE_URL_VAL" && -n "$SERVICE_URL" ]]; then
       "ParameterKey=NetworkMode,UsePreviousValue=true" \
       "ParameterKey=DBInstanceClass,UsePreviousValue=true" \
       "ParameterKey=DBAllocatedStorage,UsePreviousValue=true" \
+      "ParameterKey=DBBackupRetentionPeriod,UsePreviousValue=true" \
       "ParameterKey=DBUsername,UsePreviousValue=true" \
       "ParameterKey=DBPassword,UsePreviousValue=true" \
       "ParameterKey=SecretKey,UsePreviousValue=true" \
