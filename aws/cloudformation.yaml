@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  QR Print SaaS on AWS: App Runner (single-worker FastAPI + static web),
+  QR Print SaaS on AWS: Amazon ECS Express Mode (single-worker FastAPI + static web on Fargate + ALB),
   Amazon RDS PostgreSQL 16, Amazon S3 temporary print storage (1-day tmp/ expiry),
-  Secrets Manager, and VPC networking in ap-south-1.
+  Secrets Manager, and VPC networking.
 
 Parameters:
   AppName:
@@ -21,7 +21,30 @@ Parameters:
 
   ImageUri:
     Type: String
-    Description: Full ECR image URI (e.g. 123456789012.dkr.ecr.ap-south-1.amazonaws.com/qr-print:latest).
+    Description: Full ECR image URI (e.g. 123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/qr-print:latest).
+
+  TaskCpu:
+    Type: String
+    Default: "512"
+    AllowedValues:
+      - "256"
+      - "512"
+      - "1024"
+      - "2048"
+      - "4096"
+    Description: Fargate CPU units for the ECS Express Mode task.
+
+  TaskMemory:
+    Type: String
+    Default: "1024"
+    AllowedValues:
+      - "512"
+      - "1024"
+      - "2048"
+      - "3072"
+      - "4096"
+      - "8192"
+    Description: Fargate memory (MiB) for the ECS Express Mode task.
 
   AppEnv:
     Type: String
@@ -34,17 +57,19 @@ Parameters:
   BaseUrl:
     Type: String
     Default: ""
-    Description: Public HTTPS URL (custom domain or https://<ServiceUrl>). Leave blank on first create; deploy script updates it automatically.
+    Description: Public HTTPS URL (custom domain or https://<Endpoint>). Leave blank on first create; deploy script updates it automatically.
 
   NetworkMode:
     Type: String
-    Default: private-nat
+    Default: private-db
     AllowedValues:
+      - private-db
       - private-nat
       - public-db-dev
     Description: >
-      private-nat = Private RDS + App Runner VPC Connector + NAT Gateway + S3 Gateway Endpoint (recommended).
-      public-db-dev = Public RDS (SSL) + App Runner default egress (no NAT Gateway cost, dev/testing only).
+      private-db = Private RDS in private subnets + ECS Express Mode in public subnets (internet-facing ALB, no NAT Gateway cost, recommended).
+      private-nat = Same as private-db plus a NAT Gateway on private subnets.
+      public-db-dev = Public RDS (SSL) + ECS Express Mode in public subnets (dev/testing only).
 
   DBInstanceClass:
     Type: String
@@ -138,8 +163,9 @@ Parameters:
     Default: "300"
 
 Conditions:
-  UsePrivateVpc: !Equals [!Ref NetworkMode, "private-nat"]
   UsePublicDbDev: !Equals [!Ref NetworkMode, "public-db-dev"]
+  UsePrivateDbSubnets: !Not [!Equals [!Ref NetworkMode, "public-db-dev"]]
+  UseNatGateway: !Equals [!Ref NetworkMode, "private-nat"]
   HasBaseUrl: !Not [!Equals [!Ref BaseUrl, ""]]
   HasAdminPassword: !Not [!Equals [!Ref AdminPassword, ""]]
   HasRzpKeySecret: !Not [!Equals [!Ref RzpKeySecret, ""]]
@@ -247,14 +273,14 @@ Resources:
 
   NatEIP:
     Type: AWS::EC2::EIP
-    Condition: UsePrivateVpc
+    Condition: UseNatGateway
     DependsOn: VPCGatewayAttachment
     Properties:
       Domain: vpc
 
   NatGateway:
     Type: AWS::EC2::NatGateway
-    Condition: UsePrivateVpc
+    Condition: UseNatGateway
     Properties:
       AllocationId: !GetAtt NatEIP.AllocationId
       SubnetId: !Ref PublicSubnetA
@@ -264,7 +290,7 @@ Resources:
 
   PrivateRouteTable:
     Type: AWS::EC2::RouteTable
-    Condition: UsePrivateVpc
+    Condition: UsePrivateDbSubnets
     Properties:
       VpcId: !Ref VPC
       Tags:
@@ -273,7 +299,7 @@ Resources:
 
   PrivateRoute:
     Type: AWS::EC2::Route
-    Condition: UsePrivateVpc
+    Condition: UseNatGateway
     Properties:
       RouteTableId: !Ref PrivateRouteTable
       DestinationCidrBlock: 0.0.0.0/0
@@ -281,36 +307,25 @@ Resources:
 
   PrivateSubnetARouteTableAssoc:
     Type: AWS::EC2::SubnetRouteTableAssociation
-    Condition: UsePrivateVpc
+    Condition: UsePrivateDbSubnets
     Properties:
       SubnetId: !Ref PrivateSubnetA
       RouteTableId: !Ref PrivateRouteTable
 
   PrivateSubnetBRouteTableAssoc:
     Type: AWS::EC2::SubnetRouteTableAssociation
-    Condition: UsePrivateVpc
+    Condition: UsePrivateDbSubnets
     Properties:
       SubnetId: !Ref PrivateSubnetB
       RouteTableId: !Ref PrivateRouteTable
 
-  S3GatewayEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Condition: UsePrivateVpc
-    Properties:
-      VpcId: !Ref VPC
-      VpcEndpointType: Gateway
-      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
-      RouteTableIds:
-        - !Ref PrivateRouteTable
-
   # ---------------------------------------------------------------------------
   # Security Groups
   # ---------------------------------------------------------------------------
-  AppRunnerVpcConnectorSG:
+  AppTaskSecurityGroup:
     Type: AWS::EC2::SecurityGroup
-    Condition: UsePrivateVpc
     Properties:
-      GroupDescription: Egress security group for App Runner VPC Connector
+      GroupDescription: Task network security group for ECS Express Mode (used for private RDS ingress)
       VpcId: !Ref VPC
       SecurityGroupEgress:
         - IpProtocol: -1
@@ -322,15 +337,15 @@ Resources:
       GroupDescription: PostgreSQL access for QR Print SaaS
       VpcId: !Ref VPC
 
-  DBIngressFromVpcConnector:
+  DBIngressFromAppTask:
     Type: AWS::EC2::SecurityGroupIngress
-    Condition: UsePrivateVpc
+    Condition: UsePrivateDbSubnets
     Properties:
       GroupId: !Ref DBSecurityGroup
       IpProtocol: tcp
       FromPort: 5432
       ToPort: 5432
-      SourceSecurityGroupId: !Ref AppRunnerVpcConnectorSG
+      SourceSecurityGroupId: !Ref AppTaskSecurityGroup
 
   DBIngressPublicDev:
     Type: AWS::EC2::SecurityGroupIngress
@@ -350,7 +365,7 @@ Resources:
     Properties:
       DBSubnetGroupDescription: Subnets for QR Print PostgreSQL
       SubnetIds: !If
-        - UsePrivateVpc
+        - UsePrivateDbSubnets
         - [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
         - [!Ref PublicSubnetA, !Ref PublicSubnetB]
 
@@ -446,35 +461,59 @@ Resources:
       SecretString: !Ref RzpClientSecret
 
   # ---------------------------------------------------------------------------
-  # IAM Roles for App Runner
+  # IAM Roles for Amazon ECS Express Mode
   # ---------------------------------------------------------------------------
-  AppRunnerECRAccessRole:
+  EcsTaskExecutionRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub "${AppName}-${EnvironmentName}-apprunner-ecr-role"
+      RoleName: !Sub "${AppName}-${EnvironmentName}-ecs-execution-role"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
           - Effect: Allow
             Principal:
-              Service: build.apprunner.amazonaws.com
+              Service: ecs-tasks.amazonaws.com
             Action: sts:AssumeRole
       ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AWSAppRunnerServicePolicyForECRAccess
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: ReadAppSecrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AppName}-${EnvironmentName}-*"
 
-  AppRunnerInstanceRole:
+  EcsExpressInfraRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub "${AppName}-${EnvironmentName}-apprunner-instance-role"
+      RoleName: !Sub "${AppName}-${EnvironmentName}-ecs-express-infra-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAccessInfrastructureForECSExpressServices
+            Effect: Allow
+            Principal:
+              Service: ecs.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices
+
+  EcsTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-${EnvironmentName}-ecs-task-role"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
           - Effect: Allow
             Principal:
-              Service: tasks.apprunner.amazonaws.com
+              Service: ecs-tasks.amazonaws.com
             Action: sts:AssumeRole
       Policies:
-        - PolicyName: PrintFilesS3AndSecretsAccess
+        - PolicyName: PrintFilesS3Access
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
@@ -488,122 +527,109 @@ Resources:
                   - s3:PutObject
                   - s3:DeleteObject
                 Resource: !Sub "arn:aws:s3:::${PrintFilesBucket}/tmp/*"
-              - Effect: Allow
-                Action:
-                  - secretsmanager:GetSecretValue
-                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AppName}-${EnvironmentName}-*"
 
   # ---------------------------------------------------------------------------
-  # App Runner VPC Connector, Auto Scaling (single worker), and Service
+  # Amazon ECS Cluster & Express Mode Service (single task: Min=1, Max=1)
   # ---------------------------------------------------------------------------
-  AppRunnerVpcConnector:
-    Type: AWS::AppRunner::VpcConnector
-    Condition: UsePrivateVpc
+  EcsCluster:
+    Type: AWS::ECS::Cluster
     Properties:
-      VpcConnectorName: !Sub "${AppName}-${EnvironmentName}-vpc-conn"
-      Subnets:
-        - !Ref PrivateSubnetA
-        - !Ref PrivateSubnetB
-      SecurityGroups:
-        - !Ref AppRunnerVpcConnectorSG
+      ClusterName: !Sub "${AppName}-${EnvironmentName}"
 
-  AppRunnerAutoScalingConfig:
-    Type: AWS::AppRunner::AutoScalingConfiguration
-    Properties:
-      AutoScalingConfigurationName: !Sub "${AppName}-${EnvironmentName}-single"
-      MaxConcurrency: 100
-      MinSize: 1
-      MaxSize: 1
-
-  AppRunnerService:
-    Type: AWS::AppRunner::Service
+  EcsExpressService:
+    Type: AWS::ECS::ExpressGatewayService
     DependsOn:
       - DBInstance
+      - EcsTaskExecutionRole
+      - EcsExpressInfraRole
+      - EcsTaskRole
     Properties:
+      Cluster: !Ref EcsCluster
       ServiceName: !Sub "${AppName}-${EnvironmentName}"
-      SourceConfiguration:
-        AuthenticationConfiguration:
-          AccessRoleArn: !GetAtt AppRunnerECRAccessRole.Arn
-        AutoDeploymentsEnabled: true
-        ImageRepository:
-          ImageIdentifier: !Ref ImageUri
-          ImageRepositoryType: ECR
-          ImageConfiguration:
-            Port: "8000"
-            RuntimeEnvironmentVariables:
-              - Name: APP_ENV
-                Value: !Ref AppEnv
-              - Name: BASE_URL
-                Value: !If [HasBaseUrl, !Ref BaseUrl, "http://localhost:8000"]
-              - Name: STORAGE
-                Value: s3
-              - Name: S3_BUCKET
-                Value: !Ref PrintFilesBucket
-              - Name: S3_REGION
-                Value: !Ref AWS::Region
-              - Name: PAYMENTS_MODE
-                Value: !Ref PaymentsMode
-              - Name: RZP_KEY_ID
-                Value: !Ref RzpKeyId
-              - Name: RZP_CLIENT_ID
-                Value: !Ref RzpClientId
-              - Name: RZP_OAUTH_MODE
-                Value: !Ref RzpOauthMode
-              - Name: ADMIN_PHONE
-                Value: !Ref AdminPhone
-              - Name: FILE_TTL_MIN
-                Value: !Ref FileTtlMin
-              - Name: CLEANUP_EVERY_SEC
-                Value: !Ref CleanupEverySec
-            RuntimeEnvironmentSecrets:
-              - Name: DATABASE_URL
-                Value: !Ref DatabaseUrlSecret
-              - Name: SECRET_KEY
-                Value: !Ref AppSecretKeySecret
-              - !If
-                - HasAdminPassword
-                - Name: ADMIN_PASSWORD
-                  Value: !Ref AdminPasswordSecret
-                - !Ref AWS::NoValue
-              - !If
-                - HasRzpKeySecret
-                - Name: RZP_KEY_SECRET
-                  Value: !Ref RzpKeySecretObj
-                - !Ref AWS::NoValue
-              - !If
-                - HasRzpWebhookSecret
-                - Name: RZP_WEBHOOK_SECRET
-                  Value: !Ref RzpWebhookSecretObj
-                - !Ref AWS::NoValue
-              - !If
-                - HasRzpClientSecret
-                - Name: RZP_CLIENT_SECRET
-                  Value: !Ref RzpClientSecretObj
-                - !Ref AWS::NoValue
-      InstanceConfiguration:
-        Cpu: "1024"
-        Memory: "2048"
-        InstanceRoleArn: !GetAtt AppRunnerInstanceRole.Arn
-      HealthCheckConfiguration:
-        Protocol: HTTP
-        Path: /health
-        Interval: 10
-        Timeout: 5
-        HealthyThreshold: 1
-        UnhealthyThreshold: 5
+      Cpu: !Ref TaskCpu
+      Memory: !Ref TaskMemory
+      ExecutionRoleArn: !GetAtt EcsTaskExecutionRole.Arn
+      InfrastructureRoleArn: !GetAtt EcsExpressInfraRole.Arn
+      TaskRoleArn: !GetAtt EcsTaskRole.Arn
+      HealthCheckPath: /health
       NetworkConfiguration:
-        EgressConfiguration:
-          EgressType: !If [UsePrivateVpc, "VPC", "DEFAULT"]
-          VpcConnectorArn: !If [UsePrivateVpc, !GetAtt AppRunnerVpcConnector.VpcConnectorArn, !Ref "AWS::NoValue"]
-      AutoScalingConfigurationArn: !GetAtt AppRunnerAutoScalingConfig.AutoScalingConfigurationArn
+        # Public subnets tell ECS Express Mode to provision an internet-facing ALB
+        # and assign public IPs to tasks (so they can reach ECR, S3, and Razorpay without a NAT Gateway).
+        Subnets:
+          - !Ref PublicSubnetA
+          - !Ref PublicSubnetB
+        SecurityGroups:
+          - !Ref AppTaskSecurityGroup
+      ScalingTarget:
+        MinTaskCount: 1
+        MaxTaskCount: 1
+      PrimaryContainer:
+        Image: !Ref ImageUri
+        ContainerPort: 8000
+        Environment:
+          - Name: APP_ENV
+            Value: !Ref AppEnv
+          - Name: BASE_URL
+            Value: !If [HasBaseUrl, !Ref BaseUrl, "http://localhost:8000"]
+          - Name: STORAGE
+            Value: s3
+          - Name: S3_BUCKET
+            Value: !Ref PrintFilesBucket
+          - Name: S3_REGION
+            Value: !Ref AWS::Region
+          - Name: PAYMENTS_MODE
+            Value: !Ref PaymentsMode
+          - Name: RZP_KEY_ID
+            Value: !Ref RzpKeyId
+          - Name: RZP_CLIENT_ID
+            Value: !Ref RzpClientId
+          - Name: RZP_OAUTH_MODE
+            Value: !Ref RzpOauthMode
+          - Name: ADMIN_PHONE
+            Value: !Ref AdminPhone
+          - Name: FILE_TTL_MIN
+            Value: !Ref FileTtlMin
+          - Name: CLEANUP_EVERY_SEC
+            Value: !Ref CleanupEverySec
+        Secrets:
+          - Name: DATABASE_URL
+            ValueFrom: !Ref DatabaseUrlSecret
+          - Name: SECRET_KEY
+            ValueFrom: !Ref AppSecretKeySecret
+          - !If
+            - HasAdminPassword
+            - Name: ADMIN_PASSWORD
+              ValueFrom: !Ref AdminPasswordSecret
+            - !Ref AWS::NoValue
+          - !If
+            - HasRzpKeySecret
+            - Name: RZP_KEY_SECRET
+              ValueFrom: !Ref RzpKeySecretObj
+            - !Ref AWS::NoValue
+          - !If
+            - HasRzpWebhookSecret
+            - Name: RZP_WEBHOOK_SECRET
+              ValueFrom: !Ref RzpWebhookSecretObj
+            - !Ref AWS::NoValue
+          - !If
+            - HasRzpClientSecret
+            - Name: RZP_CLIENT_SECRET
+              ValueFrom: !Ref RzpClientSecretObj
+            - !Ref AWS::NoValue
 
 Outputs:
+  ServiceEndpoint:
+    Description: ECS Express Mode HTTPS endpoint
+    Value: !GetAtt EcsExpressService.Endpoint
   ServiceUrl:
-    Description: Default App Runner HTTPS URL
-    Value: !Sub "https://${AppRunnerService.ServiceUrl}"
-  AppRunnerServiceArn:
-    Description: ARN of the App Runner Service
-    Value: !GetAtt AppRunnerService.ServiceArn
+    Description: ECS Express Mode HTTPS URL
+    Value: !Sub "https://${EcsExpressService.Endpoint}"
+  EcsExpressServiceArn:
+    Description: ARN of the ECS Express Mode Service
+    Value: !GetAtt EcsExpressService.ServiceArn
+  EcsClusterName:
+    Description: ECS Cluster name
+    Value: !Ref EcsCluster
   PrintFilesBucketName:
     Description: Private S3 bucket for temporary PDF print jobs
     Value: !Ref PrintFilesBucket

@@ -1,11 +1,11 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  End-to-end AWS deployment for QR Print SaaS (ECR + App Runner + RDS PostgreSQL + S3 + Secrets Manager).
+  End-to-end AWS deployment for QR Print SaaS (ECR + ECS Express Mode + RDS PostgreSQL + S3 + Secrets Manager).
 .DESCRIPTION
   Reads optional configuration from aws/deploy.env (see aws/deploy.env.example),
   builds & pushes the Docker image to Amazon ECR, deploys or updates the CloudFormation stack,
-  and automatically sets BASE_URL to the App Runner HTTPS URL if no custom domain is provided.
+  and automatically sets BASE_URL to the ECS Express Mode HTTPS URL if no custom domain is provided.
 #>
 $ErrorActionPreference = "Stop"
 
@@ -42,12 +42,34 @@ function New-RandomAlnum([int]$length) {
     -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
 }
 
-$Region       = Get-Cfg "AWS_REGION" "ap-south-1"
+# Resolve AWS CLI executable (supports per-user AWSCLIV2 installs)
+$AwsCmd = Get-Command aws -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+if (-not $AwsCmd) {
+    $Candidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Amazon\AWSCLIV2\aws.exe"),
+        "C:\Program Files\Amazon\AWSCLIV2\aws.exe"
+    )
+    foreach ($c in $Candidates) {
+        if ($c -and (Test-Path $c)) { $AwsCmd = $c; break }
+    }
+}
+if (-not $AwsCmd) {
+    throw "AWS CLI v2 not found. Install it from https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"
+}
+
+$AwsProfile = Get-Cfg "AWS_PROFILE" ""
+if ($AwsProfile) {
+    [Environment]::SetEnvironmentVariable("AWS_PROFILE", $AwsProfile, "Process")
+}
+
+$Region       = Get-Cfg "AWS_REGION" "ap-southeast-2"
 $AppName      = Get-Cfg "APP_NAME" "qr-print"
 $EnvName      = Get-Cfg "ENV_NAME" "prod"
 $StackName    = "$AppName-$EnvName"
 $RepoName     = $AppName
-$NetworkMode  = Get-Cfg "NETWORK_MODE" "private-nat"
+$NetworkMode  = Get-Cfg "NETWORK_MODE" "private-db"
+$TaskCpu      = Get-Cfg "TASK_CPU" "512"
+$TaskMemory   = Get-Cfg "TASK_MEMORY" "1024"
 $DbClass      = Get-Cfg "DB_INSTANCE_CLASS" "db.t4g.micro"
 $DbStorage    = Get-Cfg "DB_ALLOCATED_STORAGE" "20"
 $DbUser       = Get-Cfg "DB_USERNAME" "printsaas"
@@ -79,9 +101,9 @@ function Test-ExternalOk([scriptblock]$Command) {
 }
 
 Write-Host "==> Checking AWS credentials and Docker..." -ForegroundColor Cyan
-$AccountId = aws sts get-caller-identity --query Account --output text
+$AccountId = & $AwsCmd sts get-caller-identity --query Account --output text
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($AccountId)) {
-    throw "AWS CLI is not authenticated. Run 'aws configure' or 'aws sso login' first."
+    throw "AWS CLI is not authenticated. Run 'aws login' first."
 }
 if (-not (Test-ExternalOk { docker info })) {
     throw "Docker daemon is not running. Start Docker Desktop first."
@@ -97,27 +119,55 @@ $ImageLatest = "${Registry}/${RepoName}:latest"
 $ImageTagged = "${Registry}/${RepoName}:${GitSha}"
 
 Write-Host "==> Ensuring ECR repository '$RepoName' in $Region..." -ForegroundColor Cyan
-if (-not (Test-ExternalOk { aws ecr describe-repositories --repository-names $RepoName --region $Region })) {
-    aws ecr create-repository --repository-name $RepoName --region $Region --image-scanning-configuration scanOnPush=true | Out-Null
+if (-not (Test-ExternalOk { & $AwsCmd ecr describe-repositories --repository-names $RepoName --region $Region })) {
+    & $AwsCmd ecr create-repository --repository-name $RepoName --region $Region --image-scanning-configuration scanOnPush=true | Out-Null
     $LifecyclePolicy = '{"rules":[{"rulePriority":1,"description":"Keep last 10 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'
-    aws ecr put-lifecycle-policy --repository-name $RepoName --region $Region --lifecycle-policy-text $LifecyclePolicy | Out-Null
+    $LifecycleFile = [System.IO.Path]::GetTempFileName()
+    try {
+        [System.IO.File]::WriteAllText($LifecycleFile, $LifecyclePolicy)
+        & $AwsCmd ecr put-lifecycle-policy --repository-name $RepoName --region $Region --lifecycle-policy-text "file://$LifecycleFile" | Out-Null
+    } finally {
+        Remove-Item $LifecycleFile -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host "==> Logging into ECR and building linux/amd64 container..." -ForegroundColor Cyan
-$EcrPass = aws ecr get-login-password --region $Region
-$EcrPass | docker login --username AWS --password-stdin $Registry
-if ($LASTEXITCODE -ne 0) { throw "ECR docker login failed." }
+$PrevDockerConfig = $env:DOCKER_CONFIG
+$TempDockerConfig = Join-Path ([System.IO.Path]::GetTempPath()) ("qrprint-docker-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $TempDockerConfig -Force | Out-Null
+try {
+    $env:DOCKER_CONFIG = $TempDockerConfig
+    $EcrPass = (& $AwsCmd ecr get-login-password --region $Region | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($EcrPass)) { throw "Failed to get ECR login password." }
 
-docker build --platform linux/amd64 -t $ImageLatest -t $ImageTagged .
-if ($LASTEXITCODE -ne 0) { throw "Docker build failed." }
+    $AuthBytes = [System.Text.Encoding]::UTF8.GetBytes("AWS:$EcrPass")
+    $AuthB64 = [Convert]::ToBase64String($AuthBytes)
+    $DockerCfgJson = @{
+        auths = @{
+            $Registry = @{ auth = $AuthB64 }
+            "https://$Registry" = @{ auth = $AuthB64 }
+        }
+    } | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText((Join-Path $TempDockerConfig "config.json"), $DockerCfgJson)
 
-docker push $ImageLatest
-if ($LASTEXITCODE -ne 0) { throw "Docker push (:latest) failed." }
-docker push $ImageTagged
-if ($LASTEXITCODE -ne 0) { throw "Docker push (:$GitSha) failed." }
+    docker --config $TempDockerConfig build --platform linux/amd64 -t $ImageLatest -t $ImageTagged .
+    if ($LASTEXITCODE -ne 0) { throw "Docker build failed." }
+
+    docker --config $TempDockerConfig push $ImageLatest
+    if ($LASTEXITCODE -ne 0) { throw "Docker push (:latest) failed." }
+    docker --config $TempDockerConfig push $ImageTagged
+    if ($LASTEXITCODE -ne 0) { throw "Docker push (:$GitSha) failed." }
+} finally {
+    if ($null -eq $PrevDockerConfig) {
+        Remove-Item Env:DOCKER_CONFIG -ErrorAction SilentlyContinue
+    } else {
+        $env:DOCKER_CONFIG = $PrevDockerConfig
+    }
+    Remove-Item -Path $TempDockerConfig -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 # Check if CloudFormation stack already exists
-$StackExists = Test-ExternalOk { aws cloudformation describe-stacks --stack-name $StackName --region $Region }
+$StackExists = Test-ExternalOk { & $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region }
 
 $TemplatePath = Join-Path $PSScriptRoot "cloudformation.yaml"
 
@@ -133,7 +183,9 @@ if (-not $StackExists) {
     $Params = @(
         "ParameterKey=AppName,ParameterValue=$AppName"
         "ParameterKey=EnvironmentName,ParameterValue=$EnvName"
-        "ParameterKey=ImageUri,ParameterValue=$ImageLatest"
+        "ParameterKey=ImageUri,ParameterValue=$ImageTagged"
+        "ParameterKey=TaskCpu,ParameterValue=$TaskCpu"
+        "ParameterKey=TaskMemory,ParameterValue=$TaskMemory"
         "ParameterKey=AppEnv,ParameterValue=$AppEnv"
         "ParameterKey=BaseUrl,ParameterValue=$BaseUrl"
         "ParameterKey=NetworkMode,ParameterValue=$NetworkMode"
@@ -155,8 +207,8 @@ if (-not $StackExists) {
         "ParameterKey=CleanupEverySec,ParameterValue=$CleanupSec"
     )
 
-    Write-Host "==> Creating CloudFormation stack '$StackName' (RDS + App Runner takes ~8-12 min)..." -ForegroundColor Cyan
-    aws cloudformation create-stack `
+    Write-Host "==> Creating CloudFormation stack '$StackName' (RDS + ECS Express Mode takes ~8-12 min)..." -ForegroundColor Cyan
+    & $AwsCmd cloudformation create-stack `
         --stack-name $StackName `
         --region $Region `
         --template-body "file://$TemplatePath" `
@@ -164,7 +216,7 @@ if (-not $StackExists) {
         --parameters $Params | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "CloudFormation create-stack failed." }
 
-    aws cloudformation wait stack-create-complete --stack-name $StackName --region $Region
+    & $AwsCmd cloudformation wait stack-create-complete --stack-name $StackName --region $Region
     if ($LASTEXITCODE -ne 0) { throw "CloudFormation stack creation failed. Check AWS CloudFormation console events." }
 }
 else {
@@ -177,7 +229,9 @@ else {
     $Params = @(
         "ParameterKey=AppName,ParameterValue=$AppName"
         "ParameterKey=EnvironmentName,ParameterValue=$EnvName"
-        "ParameterKey=ImageUri,ParameterValue=$ImageLatest"
+        "ParameterKey=ImageUri,ParameterValue=$ImageTagged"
+        "ParameterKey=TaskCpu,ParameterValue=$TaskCpu"
+        "ParameterKey=TaskMemory,ParameterValue=$TaskMemory"
         "ParameterKey=AppEnv,ParameterValue=$AppEnv"
         (ParamOrPrev "BaseUrl" $BaseUrl)
         "ParameterKey=NetworkMode,ParameterValue=$NetworkMode"
@@ -201,7 +255,7 @@ else {
 
     $prevPref = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    $UpdateOut = aws cloudformation update-stack `
+    $UpdateOut = & $AwsCmd cloudformation update-stack `
         --stack-name $StackName `
         --region $Region `
         --template-body "file://$TemplatePath" `
@@ -211,30 +265,44 @@ else {
     $ErrorActionPreference = $prevPref
     if ($UpdateExit -ne 0) {
         if (($UpdateOut | Out-String) -match "No updates are to be performed") {
-            Write-Host "Stack template/params unchanged; triggering App Runner deployment for new image..." -ForegroundColor Yellow
-            $ServiceArn = aws cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='AppRunnerServiceArn'].OutputValue" --output text
-            aws apprunner start-deployment --service-arn $ServiceArn --region $Region | Out-Null
+            Write-Host "Stack template/params unchanged; forcing new ECS deployment..." -ForegroundColor Yellow
+            $ClusterName = & $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='EcsClusterName'].OutputValue" --output text
+            & $AwsCmd ecs update-service --cluster $ClusterName --service $StackName --force-new-deployment --region $Region | Out-Null
+            & $AwsCmd ecs wait services-stable --cluster $ClusterName --services $StackName --region $Region
         } else {
             throw "CloudFormation update-stack failed: $UpdateOut"
         }
     } else {
-        aws cloudformation wait stack-update-complete --stack-name $StackName --region $Region
+        & $AwsCmd cloudformation wait stack-update-complete --stack-name $StackName --region $Region
         if ($LASTEXITCODE -ne 0) { throw "CloudFormation stack update failed." }
     }
 }
 
 # Read outputs
-$ServiceUrl = aws cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='ServiceUrl'].OutputValue" --output text
-$BucketName = aws cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='PrintFilesBucketName'].OutputValue" --output text
-$DbEndpoint = aws cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='DatabaseEndpoint'].OutputValue" --output text
+$ServiceEndpoint = & $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='ServiceEndpoint'].OutputValue" --output text
+$BucketName = & $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='PrintFilesBucketName'].OutputValue" --output text
+$DbEndpoint = & $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='DatabaseEndpoint'].OutputValue" --output text
 
-# If BaseUrl wasn't specified, update stack BaseUrl to the generated App Runner HTTPS URL
+if ($ServiceEndpoint) {
+    $ServiceEndpoint = $ServiceEndpoint.TrimEnd("/")
+    if (-not $ServiceEndpoint.StartsWith("http")) {
+        $ServiceUrl = "https://$ServiceEndpoint"
+    } else {
+        $ServiceUrl = $ServiceEndpoint
+    }
+} else {
+    $ServiceUrl = ""
+}
+
+# If BaseUrl wasn't specified, update stack BaseUrl to the generated ECS Express Mode HTTPS URL
 if (-not $BaseUrl -and $ServiceUrl) {
     Write-Host "==> Setting BASE_URL to $ServiceUrl..." -ForegroundColor Cyan
     $PrevParams = @(
         "ParameterKey=AppName,UsePreviousValue=true"
         "ParameterKey=EnvironmentName,UsePreviousValue=true"
         "ParameterKey=ImageUri,UsePreviousValue=true"
+        "ParameterKey=TaskCpu,UsePreviousValue=true"
+        "ParameterKey=TaskMemory,UsePreviousValue=true"
         "ParameterKey=AppEnv,UsePreviousValue=true"
         "ParameterKey=BaseUrl,ParameterValue=$ServiceUrl"
         "ParameterKey=NetworkMode,UsePreviousValue=true"
@@ -255,14 +323,14 @@ if (-not $BaseUrl -and $ServiceUrl) {
         "ParameterKey=FileTtlMin,UsePreviousValue=true"
         "ParameterKey=CleanupEverySec,UsePreviousValue=true"
     )
-    aws cloudformation update-stack `
+    & $AwsCmd cloudformation update-stack `
         --stack-name $StackName `
         --region $Region `
         --use-previous-template `
         --capabilities CAPABILITY_NAMED_IAM `
         --parameters $PrevParams | Out-Null
     if ($LASTEXITCODE -eq 0) {
-        aws cloudformation wait stack-update-complete --stack-name $StackName --region $Region
+        & $AwsCmd cloudformation wait stack-update-complete --stack-name $StackName --region $Region
     }
 }
 

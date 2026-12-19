@@ -25,7 +25,7 @@ Open http://localhost:8000/platform/login.html
 The local `.env.example` uses `BASE_URL=http://localhost:8000`. Keep that value for local
 development; local QR codes and setup links will point back to your computer.
 
-## 2. Deploy on AWS (Recommended: App Runner + RDS + S3)
+## 2. Deploy on AWS (Recommended: ECS Express Mode + RDS + S3)
 
 Full Infrastructure-as-Code (CloudFormation), Dockerfile, deploy scripts, and GitHub Actions CI/CD live in `aws/`:
 

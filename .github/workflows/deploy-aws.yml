@@ -1,4 +1,4 @@
-name: Deploy to AWS App Runner
+name: Deploy to AWS ECS Express Mode
 
 on:
   push:
@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 env:
-  AWS_REGION: ap-south-1
+  AWS_REGION: ap-southeast-2
   ECR_REPOSITORY: qr-print
   STACK_NAME: qr-print-prod
 
@@ -54,36 +54,24 @@ jobs:
           docker push "$REGISTRY/$ECR_REPOSITORY:latest"
           docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
 
-      - name: Deploy new image to App Runner and verify health
+      - name: Deploy new image to ECS Express Mode and verify health
         run: |
-          SERVICE_ARN=$(aws cloudformation describe-stacks \
+          CLUSTER_NAME=$(aws cloudformation describe-stacks \
             --stack-name "$STACK_NAME" \
-            --query "Stacks[0].Outputs[?OutputKey=='AppRunnerServiceArn'].OutputValue" \
+            --query "Stacks[0].Outputs[?OutputKey=='EcsClusterName'].OutputValue" \
             --output text)
           SERVICE_URL=$(aws cloudformation describe-stacks \
             --stack-name "$STACK_NAME" \
             --query "Stacks[0].Outputs[?OutputKey=='ServiceUrl'].OutputValue" \
             --output text)
 
-          OP_ID=$(aws apprunner start-deployment \
-            --service-arn "$SERVICE_ARN" \
-            --query "OperationId" \
-            --output text)
-          echo "Started App Runner deployment: $OP_ID"
+          aws ecs update-service \
+            --cluster "$CLUSTER_NAME" \
+            --service "$STACK_NAME" \
+            --force-new-deployment >/dev/null
 
-          for i in $(seq 1 40); do
-            STATUS=$(aws apprunner list-operations \
-              --service-arn "$SERVICE_ARN" \
-              --query "OperationSummaryList[?Id=='$OP_ID'].Status | [0]" \
-              --output text)
-            echo "Deployment status ($i/40): $STATUS"
-            if [ "$STATUS" = "SUCCEEDED" ]; then
-              break
-            fi
-            if [ "$STATUS" = "FAILED" ] || [ "$STATUS" = "ROLLBACK_SUCCEEDED" ] || [ "$STATUS" = "ROLLBACK_FAILED" ]; then
-              exit 1
-            fi
-            sleep 15
-          done
+          aws ecs wait services-stable \
+            --cluster "$CLUSTER_NAME" \
+            --services "$STACK_NAME"
 
           curl -fsS --retry 3 --retry-delay 5 "${SERVICE_URL}/health"

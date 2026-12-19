@@ -19,12 +19,14 @@ if [[ -f "$ROOT/aws/deploy.env" ]]; then
   done < "$ROOT/aws/deploy.env"
 fi
 
-REGION="${AWS_REGION:-ap-south-1}"
+REGION="${AWS_REGION:-ap-southeast-2}"
 APP_NAME="${APP_NAME:-qr-print}"
 ENV_NAME="${ENV_NAME:-prod}"
 STACK_NAME="${APP_NAME}-${ENV_NAME}"
 REPO_NAME="${APP_NAME}"
-NETWORK_MODE="${NETWORK_MODE:-private-nat}"
+NETWORK_MODE="${NETWORK_MODE:-private-db}"
+TASK_CPU="${TASK_CPU:-512}"
+TASK_MEMORY="${TASK_MEMORY:-1024}"
 DB_CLASS="${DB_INSTANCE_CLASS:-db.t4g.micro}"
 DB_STORAGE="${DB_ALLOCATED_STORAGE:-20}"
 DB_USER="${DB_USERNAME:-printsaas}"
@@ -95,7 +97,9 @@ if ! aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$RE
     --parameters \
       "ParameterKey=AppName,ParameterValue=$APP_NAME" \
       "ParameterKey=EnvironmentName,ParameterValue=$ENV_NAME" \
-      "ParameterKey=ImageUri,ParameterValue=$IMAGE_LATEST" \
+      "ParameterKey=ImageUri,ParameterValue=$IMAGE_TAGGED" \
+      "ParameterKey=TaskCpu,ParameterValue=$TASK_CPU" \
+      "ParameterKey=TaskMemory,ParameterValue=$TASK_MEMORY" \
       "ParameterKey=AppEnv,ParameterValue=$APP_ENV_VAL" \
       "ParameterKey=BaseUrl,ParameterValue=$BASE_URL_VAL" \
       "ParameterKey=NetworkMode,ParameterValue=$NETWORK_MODE" \
@@ -128,7 +132,9 @@ else
     --parameters \
       "ParameterKey=AppName,ParameterValue=$APP_NAME" \
       "ParameterKey=EnvironmentName,ParameterValue=$ENV_NAME" \
-      "ParameterKey=ImageUri,ParameterValue=$IMAGE_LATEST" \
+      "ParameterKey=ImageUri,ParameterValue=$IMAGE_TAGGED" \
+      "ParameterKey=TaskCpu,ParameterValue=$TASK_CPU" \
+      "ParameterKey=TaskMemory,ParameterValue=$TASK_MEMORY" \
       "ParameterKey=AppEnv,ParameterValue=$APP_ENV_VAL" \
       "$(param_or_prev BaseUrl "$BASE_URL_VAL")" \
       "ParameterKey=NetworkMode,ParameterValue=$NETWORK_MODE" \
@@ -152,8 +158,9 @@ else
   set -e
   if [[ $RC -ne 0 ]]; then
     if [[ "$UPDATE_OUT" == *"No updates are to be performed"* ]]; then
-      SERVICE_ARN="$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$REGION" --query "Stacks[0].Outputs[?OutputKey=='AppRunnerServiceArn'].OutputValue" --output text)"
-      aws apprunner start-deployment --service-arn "$SERVICE_ARN" --region "$REGION" >/dev/null
+      CLUSTER_NAME="$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$REGION" --query "Stacks[0].Outputs[?OutputKey=='EcsClusterName'].OutputValue" --output text)"
+      aws ecs update-service --cluster "$CLUSTER_NAME" --service "$STACK_NAME" --force-new-deployment --region "$REGION" >/dev/null
+      aws ecs wait services-stable --cluster "$CLUSTER_NAME" --services "$STACK_NAME" --region "$REGION"
     else
       echo "$UPDATE_OUT" >&2
       exit 1
@@ -163,7 +170,11 @@ else
   fi
 fi
 
-SERVICE_URL="$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$REGION" --query "Stacks[0].Outputs[?OutputKey=='ServiceUrl'].OutputValue" --output text)"
+SERVICE_ENDPOINT="$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$REGION" --query "Stacks[0].Outputs[?OutputKey=='ServiceEndpoint'].OutputValue" --output text)"
+SERVICE_URL="${SERVICE_ENDPOINT%/}"
+if [[ -n "$SERVICE_URL" && "$SERVICE_URL" != http* ]]; then
+  SERVICE_URL="https://${SERVICE_URL}"
+fi
 
 if [[ -z "$BASE_URL_VAL" && -n "$SERVICE_URL" ]]; then
   echo "==> Setting BASE_URL to ${SERVICE_URL}..."
@@ -176,6 +187,8 @@ if [[ -z "$BASE_URL_VAL" && -n "$SERVICE_URL" ]]; then
       "ParameterKey=AppName,UsePreviousValue=true" \
       "ParameterKey=EnvironmentName,UsePreviousValue=true" \
       "ParameterKey=ImageUri,UsePreviousValue=true" \
+      "ParameterKey=TaskCpu,UsePreviousValue=true" \
+      "ParameterKey=TaskMemory,UsePreviousValue=true" \
       "ParameterKey=AppEnv,UsePreviousValue=true" \
       "ParameterKey=BaseUrl,ParameterValue=$SERVICE_URL" \
       "ParameterKey=NetworkMode,UsePreviousValue=true" \

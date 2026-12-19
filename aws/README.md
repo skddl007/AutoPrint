@@ -1,25 +1,25 @@
 # Deploying QR Print SaaS on AWS
 
-This stack deploys **QR Print SaaS** in **`ap-south-1` (Mumbai)** using:
+This stack deploys **QR Print SaaS** in **`ap-southeast-2` (Sydney)** (or your project's selected Region) using:
 
-- **AWS App Runner** (single-instance `--workers 1`, managed HTTPS, `/health` check)
+- **Amazon ECS Express Mode** (`AWS::ECS::ExpressGatewayService` on Fargate, single-task `--workers 1`, managed HTTPS ALB, `/health` check)
 - **Amazon ECR** (private container registry for the FastAPI + static `web/` image)
-- **Amazon RDS PostgreSQL 16** (`db.t4g.micro`, encrypted gp3 storage, 7-day automated backups)
+- **Amazon RDS PostgreSQL 16** (`db.t4g.micro`, encrypted gp3 storage, 7-day automated backups, private subnets)
 - **Amazon S3** (private bucket, SSE-S3 encryption, lifecycle expiry after 1 day under `tmp/`)
 - **AWS Secrets Manager** (stores `DATABASE_URL`, `SECRET_KEY`, `ADMIN_PASSWORD`, and Razorpay secrets)
-- **VPC + NAT Gateway + S3 VPC Gateway Endpoint** (`private-nat` mode, keeping RDS off the public internet)
+- **VPC** (`private-db` mode: RDS in private subnets, ECS Express Mode tasks in public subnets for internet-facing ALB + direct ECR/S3/Razorpay egress with zero NAT Gateway cost)
 
-> **Why single-instance App Runner (`MinSize=1`, `MaxSize=1`)?**
+> **Why single-task ECS (`MinTaskCount=1`, `MaxTaskCount=1`)?**
 > Rate limiting (`api/security.py`) and the 5-minute file cleanup loop (`api/services/cleanup.py`) run in-process inside FastAPI, and shop Windows print agents poll every 3 seconds.
 
 ---
 
 ## Prerequisites
 
-1. **AWS CLI v2** authenticated to your AWS account:
+1. **AWS CLI v2 (2.32.0+)** authenticated to your AWS project:
    ```powershell
-   aws configure
-   aws sts get-caller-identity
+   aws login --profile project
+   aws sts get-caller-identity --profile project
    ```
 2. **Docker Desktop** running (builds `linux/amd64` images).
 
@@ -32,10 +32,12 @@ This stack deploys **QR Print SaaS** in **`ap-south-1` (Mumbai)** using:
    Copy-Item aws\deploy.env.example aws\deploy.env
    ```
 2. Edit `aws\deploy.env`:
+   - Confirm `AWS_PROFILE` and `AWS_REGION` match your project's selected Region.
    - Set `ADMIN_PHONE` (and optionally `ADMIN_PASSWORD`) for your initial platform superadmin.
    - Choose `NETWORK_MODE`:
-     - `private-nat` *(recommended for production)*: RDS in private subnets, App Runner VPC Connector, NAT Gateway for Razorpay API calls, free S3 Gateway Endpoint.
-     - `public-db-dev` *(low-cost testing)*: RDS publicly accessible over TLS (`sslmode=require`), no NAT Gateway (~$33/month cheaper while testing).
+     - `private-db` *(recommended)*: RDS in private subnets (not publicly accessible), ECS Express Mode in public subnets with internet-facing ALB and no NAT Gateway cost.
+     - `private-nat`: Adds a NAT Gateway on private subnets.
+     - `public-db-dev` *(testing only)*: RDS publicly accessible over TLS (`sslmode=require`).
    - Leave `DB_PASSWORD` and `SECRET_KEY` blank on first deploy to auto-generate strong random values.
 3. Run the deploy script:
    ```powershell
@@ -43,19 +45,19 @@ This stack deploys **QR Print SaaS** in **`ap-south-1` (Mumbai)** using:
    ```
    *(On Linux/macOS: `./aws/deploy.sh`)*
 
-First-time stack creation takes **~8–12 minutes** (mostly RDS PostgreSQL provisioning). The script automatically:
+First-time stack creation takes **~8–12 minutes** (mostly RDS PostgreSQL provisioning + ALB/ACM setup). The script automatically:
 - Creates the ECR repository (`qr-print`)
 - Builds and pushes the Docker image (`linux/amd64`)
-- Creates the VPC, S3 bucket, Secrets Manager secrets, RDS PostgreSQL 16, IAM roles, and App Runner service
+- Creates the VPC, S3 bucket, Secrets Manager secrets, RDS PostgreSQL 16, IAM roles, ECS cluster, and ECS Express Mode service
 - Runs `alembic upgrade head` and `python -m api.manage ensure-admin` on container startup
-- Updates `BASE_URL` to the generated `https://<id>.ap-south-1.awsapprunner.com` URL (unless you provided a custom `BASE_URL`)
+- Updates `BASE_URL` to the generated `https://<service>.ecs.<region>.on.aws` URL (unless you provided a custom `BASE_URL`)
 
 ---
 
 ## 2. Custom Domain & Going Live (Production Razorpay)
 
 1. **Custom Domain (Optional)**:
-   In the AWS Console → **App Runner** → `qr-print-prod` → **Custom domains** → link your domain (e.g. `print.yourdomain.com`) and add the CNAME validation records to your DNS.
+   Add a Route 53 alias / CNAME record pointing your domain (e.g. `print.yourdomain.com`) to the ECS Express Mode ALB, and attach an ACM certificate for your domain to the ALB HTTPS listener.
 2. **Razorpay Partner OAuth + Platform Keys**:
    - Redirect URL: `https://YOUR_DOMAIN/admin/payments/callback`
    - Shop Order Webhook: `https://YOUR_DOMAIN/webhooks/razorpay` (events: `order.paid`, `account.app.authorization_revoked`)
@@ -81,9 +83,9 @@ First-time stack creation takes **~8–12 minutes** (mostly RDS PostgreSQL provi
 
 ## 3. GitHub Actions Auto-Deploy (`.github/workflows/deploy-aws.yml`)
 
-1. Create an IAM OIDC identity provider for `token.actions.githubusercontent.com` and an IAM deploy role with permissions for ECR push + `cloudformation:DescribeStacks` + `apprunner:StartDeployment` + `apprunner:ListOperations`.
+1. Create an IAM OIDC identity provider for `token.actions.githubusercontent.com` and an IAM deploy role with permissions for ECR push + `cloudformation:DescribeStacks` + `ecs:UpdateService` + `ecs:DescribeServices`.
 2. Add repository secret `AWS_DEPLOY_ROLE_ARN` in GitHub Settings → Secrets and variables → Actions.
-3. Pushes to `main` automatically build, push to ECR, deploy to App Runner, and verify `/health`.
+3. Pushes to `main` automatically build, push to ECR, deploy to ECS Express Mode, and verify `/health`.
 
 ---
 
