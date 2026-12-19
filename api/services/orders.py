@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..models import Agent, Order, ShopPaymentAccount, now
 from . import payments
+from . import subscriptions as sub_svc
 
 
 def move(order: Order, status: str):
@@ -15,9 +16,10 @@ def move(order: Order, status: str):
         order.file_delete_at = now() + timedelta(minutes=config.FILE_TTL_MIN)
 
 
-def after_payment(order: Order, max_pages: int):
-    """Decide where a freshly paid order goes."""
+def after_payment(db: Session, order: Order, max_pages: int):
+    """Decide where a freshly paid order goes and consume 1 free trial print if on trial."""
     order.paid = True
+    sub_svc.consume_trial_if_needed(db, order)
     if not order.file_key or (order.file_delete_at and order.file_delete_at <= now()):
         order.status = "NEEDS_REVIEW"  # paid after the file expired: owner refunds
     elif order.pages * order.copies > max_pages:
@@ -40,4 +42,4 @@ def payments_connected(db: Session, shop_id) -> bool:
 
 
 def accepting(db: Session, shop) -> bool:
-    return shop.status == "live"
+    return shop.status == "live" and sub_svc.can_accept_prints(shop)

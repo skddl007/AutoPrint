@@ -3,27 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AutoPrint — Set up your shop</title>
+  <title>ScantoAutoPrint — Set up your shop</title>
+  <link rel="icon" type="image/png" href="images/logo-icon.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <div class="wrap">
     <div class="topbar">
       <a class="brand" href="index.html">
-        <img src="images/logo.svg" alt="AutoPrint">
-        <span>AutoPrint</span>
+        <img src="images/logo.png" alt="ScantoAutoPrint">
+        <span class="brand-text-sr">ScantoAutoPrint</span>
       </a>
       <span class="badge warn" id="step"></span>
     </div>
 
     <div class="page-head">
       <h1>Set up your shop</h1>
-      <p class="muted">Complete these quick steps to connect your printer and start accepting AutoPrint orders.</p>
+      <p class="muted">Complete these quick steps to connect your printer and start accepting ScantoAutoPrint orders.</p>
     </div>
 
     <form class="card" id="s1">
       <h2>Create your owner password</h2>
-      <p class="muted" style="margin-bottom:12px">Use this password with your registered phone number to access your AutoPrint dashboard.</p>
+      <p class="muted" style="margin-bottom:12px">Use this password with your registered phone number to access your ScantoAutoPrint dashboard.</p>
       <label for="password">Password</label>
       <input type="password" id="password" minlength="8" placeholder="At least 8 characters" required>
       <button class="full">Continue</button>
@@ -84,8 +85,11 @@
 
     <div class="card hide" id="s5">
       <h2>All done!</h2>
-      <p class="muted">Your shop goes live as soon as the platform admin reviews your checklist and activates it.</p>
-      <a class="btn full" href="admin/orders.html">Open owner dashboard</a>
+      <p class="muted">Your shop includes <strong>10 free trial prints</strong> to get started. Share your counter QR code to accept orders, and manage your plan anytime in <strong>Plans</strong>.</p>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+        <a class="btn full" href="admin/orders.html">Open owner dashboard</a>
+        <a class="btn ghost full" href="admin/qr.html">View &amp; print shop QR</a>
+      </div>
     </div>
 
     <p class="error" id="error"></p>

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AutoPrint — For Print Shops</title>
+  <title>ScantoAutoPrint — For Print Shops</title>
+  <link rel="icon" type="image/png" href="images/logo-icon.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="nav" id="site-nav">
     <div class="nav-inner">
       <a class="brand" href="index.html">
-        <img src="images/logo.svg" alt="AutoPrint logo">
-        <span>AutoPrint</span>
+        <img src="images/logo.png" alt="ScantoAutoPrint logo">
+        <span class="brand-text-sr">ScantoAutoPrint</span>
       </a>
       <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -25,8 +26,8 @@
           <a href="support.html">Support</a>
         </nav>
         <div class="nav-actions">
-          <a class="btn ghost" href="/download/agent.zip" download="agent.zip">Download Agent</a>
-          <a class="btn" href="admin/login.html">Owner login</a>
+          <a class="btn ghost" href="admin/login.html">Owner login</a>
+          <a class="btn" href="admin/register.html">Register shop</a>
         </div>
       </div>
     </div>
@@ -35,8 +36,8 @@
   <main class="prose-wrap">
     <div class="page-head reveal in-view">
       <span class="pill">Shop owner onboarding</span>
-      <h1>Turn any Windows printer into a self-service AutoPrint station</h1>
-      <p class="muted">Stop receiving customer files on WhatsApp or pendrives. Set up AutoPrint in four simple steps.</p>
+      <h1>Turn any Windows printer into a self-service ScantoAutoPrint station</h1>
+      <p class="muted">Stop receiving customer files on WhatsApp or pendrives. Set up ScantoAutoPrint in four simple steps.</p>
     </div>
 
     <div class="grid-2" style="margin-bottom:20px">
@@ -61,19 +62,45 @@
       <h2>What you control from the Owner Dashboard</h2>
       <ul>
         <li><strong>Per-page pricing:</strong> Set separate Black &amp; White and Colour rates, plus an automatic print limit (<code>auto_print_max_pages</code>) so oversized jobs wait for your approval.</li>
-        <li><strong>Printable counter QR:</strong> Print your branded AutoPrint counter standee directly from <strong>QR</strong>.</li>
+        <li><strong>Printable counter QR:</strong> Print your branded ScantoAutoPrint counter standee directly from <strong>QR</strong>.</li>
         <li><strong>Live queue &amp; fallbacks:</strong> Approve cash orders, trigger one-click Reprints, print via Browser Print if needed, or issue instant Razorpay refunds.</li>
         <li><strong>Automatic safety checks:</strong> If your shop PC or printer goes offline for more than 60 seconds, online payments pause automatically so customers only pay cash until you're back online.</li>
       </ul>
       <div class="hero-actions" style="margin-top:22px">
-        <a class="btn" href="admin/login.html">Go to owner login</a>
+        <a class="btn" href="admin/register.html">Register shop &amp; get 10 free prints</a>
+        <a class="btn ghost" href="admin/login.html">Owner login</a>
         <a class="btn ghost" href="support.html">View setup FAQ</a>
       </div>
     </div>
 
     <div class="card prose-card reveal" style="margin-top:20px">
-      <h2>Onboard your print shop today</h2>
-      <p>Call or message our shop onboarding desk to register your shop and receive your one-time AutoPrint setup link:</p>
+      <h2>Simple Pricing Plans for Shop Owners</h2>
+      <p>Start with <strong>10 free trial prints</strong> on registration—no card required. Once your 10 free prints are used, choose any plan to keep your shop QR open for customer PDFs and prints:</p>
+      <div class="grid-3" style="margin-top:16px">
+        <div class="meta-item">
+          <small>Monthly Plan</small>
+          <span style="font-size:22px;display:block;margin:4px 0">₹99</span>
+          <p class="muted small">Valid for 30 days</p>
+        </div>
+        <div class="meta-item">
+          <small>6 Months Plan</small>
+          <span style="font-size:22px;display:block;margin:4px 0">₹549</span>
+          <p class="muted small">Valid for 180 days (Save ₹45)</p>
+        </div>
+        <div class="meta-item" style="border-color:var(--brand);background:var(--brand-soft)">
+          <small>1 Year Plan · Best Value</small>
+          <span style="font-size:22px;display:block;margin:4px 0">₹999</span>
+          <p class="muted small">Valid for 365 days (Save ₹189)</p>
+        </div>
+      </div>
+      <div class="hero-actions" style="margin-top:18px">
+        <a class="btn" href="admin/register.html">Register your shop free</a>
+      </div>
+    </div>
+
+    <div class="card prose-card reveal" style="margin-top:20px">
+      <h2>Need assisted onboarding?</h2>
+      <p>You can register directly online above, or call/message our onboarding desk for help:</p>
       <div class="contact-links" style="margin-top:12px">
         <a class="contact-chip-light" href="tel:9982385483">Mo. 9982385483</a>
         <a class="contact-chip-light" href="tel:6397039765">Mo. 6397039765</a>
@@ -85,8 +112,8 @@
     <div class="footer-grid">
       <div>
         <a class="footer-brand" href="index.html">
-          <img src="images/logo.svg" alt="AutoPrint logo">
-          <span>AutoPrint</span>
+          <img src="images/logo.png" alt="ScantoAutoPrint logo">
+          <span class="brand-text-sr">ScantoAutoPrint</span>
         </a>
         <p class="footer-desc">Instant QR-based walk-in printing for local print shops. Direct Razorpay UPI settlements, silent Windows printing, and 30-minute automatic file deletion.</p>
       </div>
@@ -112,7 +139,7 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© 2026 AutoPrint. All rights reserved.</span>
+      <span>© 2026 ScantoAutoPrint. All rights reserved.</span>
       <div class="footer-pills"><span>30-min auto file cleanup</span><span>•</span><span>Direct shop UPI</span><span>•</span><span>Windows Print Agent</span></div>
     </div>
   </footer>

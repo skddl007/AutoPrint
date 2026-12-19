@@ -17,6 +17,14 @@ function render(s) {
   const checks = [["Owner set a password", s.owner_set], ["Rates set", s.rates_set],
     ["Razorpay connected (optional)", s.payments], ["Print agent online", s.agent_online], ["Test page printed", s.test_printed]];
   $("#checks").innerHTML = checks.map(([t, ok]) => `<li>${ok ? "✅" : "⬜"} ${t}</li>`).join("");
+
+  if (s.subscription_active) {
+    const exp = s.subscription_expires_at ? new Date(s.subscription_expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+    $("#sub-summary").textContent = `Active: ${s.subscription_plan_name || s.subscription_plan} (valid until ${exp}) · Trial prints used: ${s.free_prints_used}/${s.free_prints_limit}`;
+  } else {
+    $("#sub-summary").textContent = `Free Trial: ${s.free_prints_used}/${s.free_prints_limit} prints used (${s.free_prints_remaining} remaining)`;
+  }
+
   $("#live").disabled = s.status === "live" || !(s.owner_set && s.rates_set && s.test_printed);
   $("#suspend").disabled = s.status !== "live";
 }
@@ -28,4 +36,11 @@ $("#live").onclick = run(() => API.activate(id));
 $("#suspend").onclick = run(async () => { if (confirm("Stop new orders for this shop?")) await API.suspend(id); });
 $("#resend").onclick = run(async () => { link = (await API.invite(id)).setup_link; });
 $("#download").onclick = () => { const a = document.createElement("a"); a.href = `/platform/shops/${id}/qr`; a.download = "shop-qr.png"; a.click(); };
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-grant]");
+  if (!b) return;
+  if (!confirm("Activate/extend this subscription plan for this shop?")) return;
+  $("#error").textContent = "";
+  try { await API.grantSubscription(id, b.dataset.grant); render(await API.shop(id)); } catch (err) { $("#error").textContent = err.message; }
+});
 API.shop(id).then(render).catch(e => { $("#name").textContent = e.message; });

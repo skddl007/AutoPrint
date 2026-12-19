@@ -55,6 +55,10 @@ RZP_WEBHOOK_SECRET = env("RZP_WEBHOOK_SECRET", "")
 RZP_CLIENT_ID = env("RZP_CLIENT_ID", "")
 RZP_CLIENT_SECRET = env("RZP_CLIENT_SECRET", "")
 RZP_OAUTH_MODE = env("RZP_OAUTH_MODE", "live")
+# Platform owner's Razorpay account for shop owner subscription payments
+PLATFORM_RZP_KEY_ID = env("PLATFORM_RZP_KEY_ID", "") or RZP_KEY_ID
+PLATFORM_RZP_KEY_SECRET = env("PLATFORM_RZP_KEY_SECRET", "") or RZP_KEY_SECRET
+PLATFORM_RZP_WEBHOOK_SECRET = env("PLATFORM_RZP_WEBHOOK_SECRET", "") or RZP_WEBHOOK_SECRET
 FILE_TTL_MIN = int(env("FILE_TTL_MIN", "30"))
 CLEANUP_EVERY_SEC = int(env("CLEANUP_EVERY_SEC", "300"))
 STUCK_PRINT_MIN = 5
@@ -79,6 +83,8 @@ def check():
         problems.append("BASE_URL must be https://")
     if not (RZP_WEBHOOK_SECRET and RZP_CLIENT_ID and RZP_CLIENT_SECRET):
         problems.append("Razorpay OAuth credentials and webhook secret are required")
+    if not (PLATFORM_RZP_KEY_ID and PLATFORM_RZP_KEY_SECRET):
+        problems.append("Razorpay API keys (RZP_KEY_ID and RZP_KEY_SECRET) are required for shop subscriptions")
     if problems:
         raise RuntimeError("Refusing to start in production:\n- " + "\n- ".join(problems))
 

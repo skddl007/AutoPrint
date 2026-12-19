@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session
 
 from .. import config, security
 from ..db import get_db
-from ..models import Order, PairingCode, Payment, Shop, ShopPaymentAccount, User, now
+from ..models import Order, PairingCode, Payment, Shop, ShopPaymentAccount, ShopSubscription, User, now
 from ..services import orders as svc
 from ..services import payments
+from ..services import subscriptions as sub_svc
 from ..services.storage import store
 
 router = APIRouter(prefix="/admin")
@@ -60,7 +61,8 @@ def status(user: User = Depends(security.shop_user), db: Session = Depends(get_d
             "webhook_url": payments.webhook_url(),
             "webhook_configured": bool(config.RZP_WEBHOOK_SECRET),
             "agent_online": svc.agent_online(agent), "printers": agent.printers if agent else {},
-            "test_printed": bool(agent and agent.test_printed)}
+            "test_printed": bool(agent and agent.test_printed),
+            **sub_svc.status_dict(s)}
 
 
 @router.get("/orders")
@@ -119,6 +121,16 @@ def order_action(order_id: uuid.UUID, action: str, user: User = Depends(security
         raise HTTPException(409, f"Can't {action} an order that is {o.status.replace('_', ' ').lower()}")
     if action in ("approve", "reprint") and (not o.file_key or (o.file_delete_at and o.file_delete_at <= now())):
         raise HTTPException(410, "The file was deleted. The customer must upload it again")
+    if action == "approve":
+        shop = db.scalar(select(Shop).where(Shop.id == user.shop_id).with_for_update())
+        if not o.paid and not sub_svc.can_accept_prints(shop):
+            raise HTTPException(403, "Your 10 free trial prints are used up. Subscribe to a plan to continue printing.")
+        if not o.paid:
+            sub_svc.consume_trial_if_needed(db, o)
+    if action == "reprint":
+        shop = db.scalar(select(Shop).where(Shop.id == user.shop_id).with_for_update())
+        if not sub_svc.can_accept_prints(shop) and not o.trial_counted:
+            raise HTTPException(403, "Your free trial has ended. Subscribe to a plan to print.")
     if action == "cancel" and o.paid:
         raise HTTPException(409, "This order is paid. Use Refund")
     if action == "refund":
@@ -153,7 +165,10 @@ def pricing(body: PricingIn, user: User = Depends(security.owner), db: Session =
 @router.get("/qr")
 def qr(user: User = Depends(security.shop_user), db: Session = Depends(get_db)):
     buf = io.BytesIO()
-    qrcode.make(config.absolute_url(f"s/{db.get(Shop, user.shop_id).slug}")).save(buf)
+    q = qrcode.QRCode(box_size=10, border=1)
+    q.add_data(config.absolute_url(f"s/{db.get(Shop, user.shop_id).slug}"))
+    q.make(fit=True)
+    q.make_image(fill_color="black", back_color="white").save(buf)
     return Response(buf.getvalue(), media_type="image/png")
 
 
@@ -240,5 +255,103 @@ def payments_disconnect(user: User = Depends(security.owner), db: Session = Depe
         acct.status = "revoked"
         db.commit()
     return {"ok": True}
+
+
+# ---- Shop Owner Subscription (paid to platform owner's Razorpay) --------
+@router.get("/subscription")
+def subscription_status(user: User = Depends(security.shop_user), db: Session = Depends(get_db)):
+    s = db.get(Shop, user.shop_id)
+    history = db.scalars(
+        select(ShopSubscription)
+        .where(ShopSubscription.shop_id == s.id, ShopSubscription.status == "active")
+        .order_by(ShopSubscription.created_at.desc())
+        .limit(20)
+    ).all()
+    mode = sub_svc.subscription_payments_mode()
+    return {
+        **sub_svc.status_dict(s),
+        "plans": list(sub_svc.PLANS.values()),
+        "payments_mode": mode,
+        "payments_configured": mode == "razorpay",
+        "platform_webhook_url": config.absolute_url("webhooks/platform-razorpay"),
+        "history": [
+            {
+                "id": str(h.id),
+                "plan_id": h.plan_id,
+                "plan_name": sub_svc.PLANS.get(h.plan_id, {}).get("name", h.plan_id),
+                "amount": h.amount,
+                "promo_code": h.promo_code,
+                "status": h.status,
+                "rzp_payment_id": h.rzp_payment_id,
+                "starts_at": h.starts_at.isoformat() if h.starts_at else None,
+                "ends_at": h.ends_at.isoformat() if h.ends_at else None,
+                "created_at": h.created_at.isoformat(),
+            }
+            for h in history
+        ],
+    }
+
+
+class SubOrderIn(BaseModel):
+    plan_id: str = Field(pattern="^(monthly|six_month|yearly)$")
+    promo_code: str | None = Field(default=None, max_length=40)
+
+
+@router.post("/subscription/promo")
+def validate_subscription_promo(body: SubOrderIn, user: User = Depends(security.shop_user)):
+    if not (body.promo_code or "").strip():
+        raise HTTPException(400, "Enter a promo code")
+    final_amount, code, discount = sub_svc.apply_promo(body.plan_id, body.promo_code)
+    return {
+        "ok": True,
+        "plan_id": body.plan_id,
+        "promo_code": code,
+        "discount": discount,
+        "final_amount": final_amount,
+    }
+
+
+@router.post("/subscription/order")
+def create_subscription_order(body: SubOrderIn, user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    s = db.get(Shop, user.shop_id)
+    return sub_svc.create_checkout_order(db, s, body.plan_id, user.phone, body.promo_code)
+
+
+class SubVerifyIn(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str = ""
+
+
+@router.post("/subscription/verify")
+def verify_subscription_payment(body: SubVerifyIn, user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    s = sub_svc.verify_subscription_payment(
+        db,
+        user.shop_id,
+        body.razorpay_order_id,
+        body.razorpay_payment_id,
+        body.razorpay_signature,
+    )
+    return {"ok": True, **sub_svc.status_dict(s)}
+
+
+class SubFakeIn(BaseModel):
+    order_id: str
+
+
+@router.post("/subscription/fake-pay")
+def fake_subscription_pay(body: SubFakeIn, user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    if sub_svc.subscription_payments_mode() != "fake" or config.APP_ENV == "production":
+        raise HTTPException(404)
+    sub = db.scalar(
+        select(ShopSubscription)
+        .where(ShopSubscription.rzp_order_id == body.order_id, ShopSubscription.shop_id == user.shop_id)
+        .with_for_update()
+    )
+    if not sub or sub.status == "active":
+        raise HTTPException(409, "This subscription order can't be paid")
+    s = sub_svc.activate_subscription(db, sub, f"pay_sub_fake_{uuid.uuid4().hex[:16]}")
+    db.commit()
+    return {"ok": True, **sub_svc.status_dict(s)}
 
 

@@ -102,6 +102,28 @@ async function checkSetupStatus() {
   try {
     const s = await API.me();
     $("#agent-warn").classList.toggle("hide", Boolean(s.agent_online));
+
+    const subWarn = $("#sub-warn");
+    const subIcon = $("#sub-warn-icon");
+    if (!s.can_accept_prints) {
+      subWarn.className = "status-tile bad";
+      subIcon.className = "kpi-icon bad";
+      $("#sub-warn-title").textContent = "Free trial ended — Subscription required";
+      $("#sub-warn-sub").textContent = `All ${s.free_prints_limit || 10} free prints used. Customers cannot send PDFs or print until you subscribe (from ₹99/month).`;
+      $("#sub-warn-link").textContent = "Subscribe now";
+      $("#sub-warn-link").className = "btn sm";
+    } else if (!s.subscription_active) {
+      const rem = s.free_prints_remaining ?? 0;
+      subWarn.className = "status-tile";
+      subIcon.className = "kpi-icon warn";
+      $("#sub-warn-title").textContent = `Free Trial: ${rem} of ${s.free_prints_limit || 10} free prints remaining`;
+      $("#sub-warn-sub").textContent = "Choose a plan (₹99/mo, ₹549/6 mo, ₹999/yr) anytime to keep printing uninterrupted.";
+      $("#sub-warn-link").textContent = "View plans";
+      $("#sub-warn-link").className = "btn sm ghost";
+    } else {
+      subWarn.className = "status-tile hide";
+    }
+
     const sw = $("#setup-warn");
     if (!s.rates_set) {
       $("#setup-warn-title").textContent = "Print pricing not configured";

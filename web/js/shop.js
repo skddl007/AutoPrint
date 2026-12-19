@@ -55,7 +55,12 @@ $("#cash").onclick = () => submit("cash");
 API.getShop(slug).then(s => {
   shop = s;
   $("#name").textContent = s.name;
-  if (!s.accepting) { $("#address").textContent = "This shop is not accepting orders right now."; return; }
+  if (!s.accepting) {
+    $("#address").textContent = s.subscription_expired
+      ? "This shop's print subscription is currently inactive. PDF uploads and printing are unavailable right now."
+      : "This shop is not accepting orders right now.";
+    return;
+  }
   $("#address").textContent = s.address || "";
   $("#form").classList.remove("hide"); render();
 }).catch(e => { $("#name").textContent = e.message; });

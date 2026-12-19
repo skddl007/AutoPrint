@@ -105,7 +105,7 @@ async function refresh() {
   } else {
     $("#pay-title").textContent = "Razorpay authorization required";
     $("#pay-sub").textContent = isOauth
-      ? "Sign in to Razorpay and authorize AutoPrint to accept live UPI & card orders."
+      ? "Sign in to Razorpay and authorize ScantoAutoPrint to accept live UPI & card orders."
       : "Enable payments for customer checkout.";
   }
 

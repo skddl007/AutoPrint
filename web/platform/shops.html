@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AutoPrint — Partner shops</title>
+  <title>ScantoAutoPrint — Partner shops</title>
+  <link rel="icon" type="image/png" href="../images/logo-icon.png">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
   <nav class="nav">
     <div class="nav-inner">
       <a class="brand" href="shops.html">
-        <img src="../images/logo.svg" alt="AutoPrint">
-        <span>AutoPrint</span>
+        <img src="../images/logo.png" alt="ScantoAutoPrint">
+        <span class="brand-text-sr">ScantoAutoPrint</span>
         <span class="brand-role">Platform</span>
       </a>
       <div class="nav-links">
@@ -24,7 +25,31 @@
   <div class="wrap wide">
     <div class="page-head">
       <h1>Partner shops</h1>
-      <p class="muted">Onboard new print shops and track their live readiness.</p>
+      <p class="muted">Onboard new print shops, monitor subscriptions, and track platform revenue.</p>
+    </div>
+
+    <div class="kpi-grid" style="grid-template-columns:repeat(3, minmax(0, 1fr))">
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Total Shops</div>
+          <div class="kpi-value" id="kpi-shops">0</div>
+          <div class="kpi-sub" id="kpi-live">0 live</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Paid Subscriptions</div>
+          <div class="kpi-value" id="kpi-subs">0</div>
+          <div class="kpi-sub">Active &amp; past renewals</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Platform Revenue</div>
+          <div class="kpi-value" id="kpi-rev">₹0.00</div>
+          <div class="kpi-sub">Subscription earnings</div>
+        </div>
+      </div>
     </div>
 
     <div class="grid-2" style="align-items:start">
@@ -50,6 +75,7 @@
             <tr>
               <th>Shop</th>
               <th>Phone</th>
+              <th>Plan / Trial</th>
               <th>Status</th>
               <th></th>
             </tr>
@@ -57,6 +83,22 @@
           <tbody id="rows"></tbody>
         </table>
       </div>
+    </div>
+
+    <div class="card scroll" style="margin-top:16px">
+      <h2>Recent Subscription Payments</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Shop</th>
+            <th>Plan</th>
+            <th>Amount</th>
+            <th>Payment ID</th>
+          </tr>
+        </thead>
+        <tbody id="sub-rows"></tbody>
+      </table>
     </div>
   </div>
 

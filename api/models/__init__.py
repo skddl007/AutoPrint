@@ -23,6 +23,7 @@ class Shop(Base):
     __table_args__ = (
         CheckConstraint("status IN ('onboarding','live','suspended')"),
         CheckConstraint("bw_rate >= 0"), CheckConstraint("color_rate >= 0"),
+        CheckConstraint("free_prints_limit >= 0"), CheckConstraint("free_prints_used >= 0"),
     )
     id: Mapped[uuid.UUID] = pk()
     slug: Mapped[str] = mapped_column(unique=True)
@@ -33,6 +34,10 @@ class Shop(Base):
     color_rate: Mapped[int] = mapped_column(default=1000)
     auto_print_max_pages: Mapped[int] = mapped_column(default=50)
     rates_set: Mapped[bool] = mapped_column(default=False)
+    free_prints_limit: Mapped[int] = mapped_column(default=10)
+    free_prints_used: Mapped[int] = mapped_column(default=0)
+    subscription_plan: Mapped[str | None]
+    subscription_expires_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
@@ -68,6 +73,7 @@ class Order(Base):
     tracking_token_hash: Mapped[str] = mapped_column(unique=True)
     rzp_order_id: Mapped[str | None] = mapped_column(unique=True)
     paid: Mapped[bool] = mapped_column(default=False)
+    trial_counted: Mapped[bool] = mapped_column(default=False)
     claimed_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=now)
 
@@ -128,6 +134,26 @@ class ShopPaymentAccount(Base):
     token_expires_at: Mapped[datetime]
     status: Mapped[str]
     connected_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class ShopSubscription(Base):
+    __tablename__ = "shop_subscriptions"
+    __table_args__ = (
+        CheckConstraint("plan_id IN ('monthly','six_month','yearly')"),
+        CheckConstraint("status IN ('pending','active','failed')"),
+        Index("ix_shop_subscriptions_shop_created", "shop_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
+    plan_id: Mapped[str]
+    amount: Mapped[int]
+    promo_code: Mapped[str | None]
+    status: Mapped[str] = mapped_column(default="pending")
+    rzp_order_id: Mapped[str | None] = mapped_column(unique=True)
+    rzp_payment_id: Mapped[str | None] = mapped_column(unique=True)
+    starts_at: Mapped[datetime | None]
+    ends_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(default=now)
 
 
 class StoredFile(Base):

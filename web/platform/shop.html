@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AutoPrint — Shop details</title>
+  <title>ScantoAutoPrint — Shop details</title>
+  <link rel="icon" type="image/png" href="../images/logo-icon.png">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
   <nav class="nav">
     <div class="nav-inner">
       <a class="brand" href="shops.html">
-        <img src="../images/logo.svg" alt="AutoPrint">
-        <span>AutoPrint</span>
+        <img src="../images/logo.png" alt="ScantoAutoPrint">
+        <span class="brand-text-sr">ScantoAutoPrint</span>
         <span class="brand-role">Platform</span>
       </a>
       <div class="nav-links">
@@ -40,6 +41,16 @@
       <div class="row">
         <a class="btn" id="wa" target="_blank" rel="noopener">Send on WhatsApp</a>
         <button class="ghost" id="resend">New link</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Subscription &amp; Free Trial</h2>
+      <p id="sub-summary" class="muted" style="margin-bottom:12px">Loading…</p>
+      <div class="row">
+        <button class="ghost sm" data-grant="monthly" type="button">Activate 1 Month (₹99)</button>
+        <button class="ghost sm" data-grant="six_month" type="button">Activate 6 Months (₹549)</button>
+        <button class="ghost sm" data-grant="yearly" type="button">Activate 1 Year (₹999)</button>
       </div>
     </div>
 

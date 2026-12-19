@@ -106,7 +106,10 @@ $("#skip").onclick = () => show(4);
       else if (!s.payments) show(3);
       else show(4);
       return;
-    } catch {}
+    } catch {
+      location.replace("/admin/register.html");
+      return;
+    }
   }
   show(1);
 })();

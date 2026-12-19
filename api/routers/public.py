@@ -12,6 +12,7 @@ from ..models import Order, Payment, Shop
 from ..security import hash_token, new_token, rate_limit
 from ..services import orders as svc
 from ..services import payments, pdf
+from ..services import subscriptions as sub_svc
 from ..services.storage import store
 
 router = APIRouter(prefix="/public")
@@ -31,8 +32,15 @@ def online_ok(db, shop_id):
 @router.get("/shops/{slug}")
 def get_shop(slug: str, db: Session = Depends(get_db)):
     s = live_shop(db, slug)
-    return {"name": s.name, "address": s.address, "bw_rate": s.bw_rate, "color_rate": s.color_rate,
-            "accepting": svc.accepting(db, s), "online_payment": online_ok(db, s.id)}
+    return {
+        "name": s.name,
+        "address": s.address,
+        "bw_rate": s.bw_rate,
+        "color_rate": s.color_rate,
+        "accepting": svc.accepting(db, s),
+        "subscription_expired": s.status == "live" and not sub_svc.can_accept_prints(s),
+        "online_payment": online_ok(db, s.id),
+    }
 
 
 @router.post("/shops/{slug}/orders", dependencies=[rate_limit("upload", 20, 600)])
@@ -40,6 +48,8 @@ def create_order(slug: str, file: UploadFile = File(...), copies: int = Form(...
                  mode: str = Form(..., pattern="^(bw|color)$"), db: Session = Depends(get_db)):
     shop = live_shop(db, slug)
     if not svc.accepting(db, shop):
+        if shop.status == "live" and not sub_svc.can_accept_prints(shop):
+            raise HTTPException(403, "This shop's subscription is inactive. PDF uploads and printing are paused.")
         raise HTTPException(403, "This shop is not accepting orders right now")
     data, pages = pdf.normalise(file.file.read(config.MAX_FILE_MB * 1024 * 1024 + 1))
     raw_name = (file.filename or "").replace("\\", "/").split("/")[-1]
@@ -76,6 +86,9 @@ def pay(body: PayIn, x_tracking_token: str = Header(...), db: Session = Depends(
     order = by_token(db, x_tracking_token, lock=True)
     if order.status != "PENDING_PAYMENT":
         raise HTTPException(409, "This order can no longer be paid")
+    shop = db.get(Shop, order.shop_id)
+    if not shop or not svc.accepting(db, shop):
+        raise HTTPException(403, "This shop is not accepting print orders right now")
     if body.method == "cash":
         if order.rzp_order_id:
             raise HTTPException(409, "An online payment was already started for this order")
@@ -93,7 +106,7 @@ def pay(body: PayIn, x_tracking_token: str = Header(...), db: Session = Depends(
     refreshed = db.get(Order, order_id)
     refreshed.rzp_order_id = checkout["order_id"]
     shop = db.get(Shop, refreshed.shop_id)
-    checkout["shop_name"] = shop.name if shop else "AutoPrint"
+    checkout["shop_name"] = shop.name if shop else "ScantoAutoPrint"
     db.commit()
     return checkout
 
@@ -123,7 +136,7 @@ def verify_payment(body: VerifyIn, x_tracking_token: str = Header(...), db: Sess
     if not db.scalar(select(Payment.id).where(Payment.rzp_payment_id == body.razorpay_payment_id)):
         db.add(Payment(order_id=order.id, rzp_payment_id=body.razorpay_payment_id,
                        amount=order.amount, status="captured"))
-    svc.after_payment(order, db.get(Shop, order.shop_id).auto_print_max_pages)
+    svc.after_payment(db, order, db.get(Shop, order.shop_id).auto_print_max_pages)
     db.commit()
     return {"ok": True, "status": order.status}
 
@@ -136,7 +149,7 @@ def fake_pay(x_tracking_token: str = Header(...), db: Session = Depends(get_db))
     if order.status != "PENDING_PAYMENT" or not order.rzp_order_id:
         raise HTTPException(409, "This order can't be paid")
     db.add(Payment(order_id=order.id, rzp_payment_id=f"pay_fake_{uuid.uuid4().hex}", amount=order.amount, status="captured"))
-    svc.after_payment(order, db.get(Shop, order.shop_id).auto_print_max_pages)
+    svc.after_payment(db, order, db.get(Shop, order.shop_id).auto_print_max_pages)
     db.commit()
     return {"ok": True}
 

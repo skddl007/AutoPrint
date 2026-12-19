@@ -59,11 +59,11 @@ async function buildPosterBlob(shop, qrImg, shopUrl) {
 
   const font = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
   let logoImg = null;
-  try { logoImg = await loadImage("../images/logo.svg"); } catch {}
+  try { logoImg = await loadImage("../images/logo-icon.png"); } catch {}
 
   // Top brand pill
   ctx.font = `700 18px ${font}`;
-  const topLabel = "AutoPrint Counter QR";
+  const topLabel = "ScantoAutoPrint Counter QR";
   const topPillW = ctx.measureText(topLabel).width + (logoImg ? 64 : 36);
   const topPillX = (W - topPillW) / 2;
   roundRect(ctx, topPillX, 72, topPillW, 40, 20);
@@ -94,13 +94,16 @@ async function buildPosterBlob(shop, qrImg, shopUrl) {
   ctx.fillStyle = "#64748b";
   ctx.fillText("Scan with your phone camera to upload & print instantly", W / 2, y + 8);
 
-  // QR frame + crisp QR bitmap
+  // QR frame enclosing QR bitmap + tightly attached Powered by ScantoAutoPrint lockup
   const qrSize = 480;
-  const pad = 24;
-  const boxSize = qrSize + pad * 2;
-  const boxX = (W - boxSize) / 2;
-  const boxY = y + 44;
-  roundRect(ctx, boxX, boxY, boxSize, boxSize, 24);
+  const pad = 22;
+  const lockupGap = 14;
+  const pillH = 42;
+  const boxW = qrSize + pad * 2;
+  const boxH = pad + qrSize + lockupGap + pillH + 18;
+  const boxX = (W - boxW) / 2;
+  const boxY = y + 40;
+  roundRect(ctx, boxX, boxY, boxW, boxH, 24);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.lineWidth = 2;
@@ -111,10 +114,10 @@ async function buildPosterBlob(shop, qrImg, shopUrl) {
   ctx.drawImage(qrImg, boxX + pad, boxY + pad, qrSize, qrSize);
   ctx.imageSmoothingEnabled = true;
 
-  // AutoPrint mention below QR
-  const pillY = boxY + boxSize + 28;
+  // ScantoAutoPrint mention tightly inside QR frame just below QR
+  const pillY = boxY + pad + qrSize + lockupGap;
   const prefix = "Powered by ";
-  const brand = "AutoPrint";
+  const brand = "ScantoAutoPrint";
   ctx.font = `500 20px ${font}`;
   const prefixW = ctx.measureText(prefix).width;
   ctx.font = `700 20px ${font}`;
@@ -122,28 +125,28 @@ async function buildPosterBlob(shop, qrImg, shopUrl) {
   const iconW = logoImg ? 32 : 0;
   const pillW = iconW + prefixW + brandW + 38;
   const pillX = (W - pillW) / 2;
-  roundRect(ctx, pillX, pillY, pillW, 44, 22);
+  roundRect(ctx, pillX, pillY, pillW, pillH, 21);
   ctx.fillStyle = "#f8fafc";
   ctx.fill();
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = "#e2e8f0";
   ctx.stroke();
-  if (logoImg) ctx.drawImage(logoImg, pillX + 16, pillY + 10, 24, 24);
+  if (logoImg) ctx.drawImage(logoImg, pillX + 16, pillY + 9, 24, 24);
   let textX = pillX + 19 + iconW;
   ctx.textAlign = "left";
   ctx.font = `500 20px ${font}`;
   ctx.fillStyle = "#334155";
-  ctx.fillText(prefix, textX, pillY + 22);
+  ctx.fillText(prefix, textX, pillY + 21);
   textX += prefixW;
   ctx.font = `700 20px ${font}`;
   ctx.fillStyle = "#0f172a";
-  ctx.fillText(brand, textX, pillY + 22);
+  ctx.fillText(brand, textX, pillY + 21);
 
   // URL + supported formats
   ctx.textAlign = "center";
   ctx.font = `500 18px ${font}`;
   ctx.fillStyle = "#64748b";
-  let metaY = pillY + 76;
+  let metaY = boxY + boxH + 34;
   if (shopUrl) {
     ctx.fillText(shopUrl, W / 2, metaY, W - 120);
     metaY += 32;
@@ -199,7 +202,7 @@ API.me().then(s => {
       const readyImg = img.complete && img.naturalWidth > 0 ? img : await loadImage("/admin/qr");
       const blob = await buildPosterBlob(s, readyImg, shopUrl);
       const url = URL.createObjectURL(blob);
-      triggerDownload(url, `${slug}-autoprint-qr.png`);
+      triggerDownload(url, `${slug}-scantoautoprint-qr.png`);
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch {
       triggerDownload("/admin/qr", `${slug}-qr.png`);

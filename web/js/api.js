@@ -33,6 +33,12 @@ const API = {
   savePricing: p => http("PUT", "/admin/pricing", p),
   disconnectPayments: () => http("DELETE", "/admin/payments"),
   pairingCode: () => http("POST", "/admin/agents/pairing-code"),
+  subscription: () => http("GET", "/admin/subscription"),
+  checkSubscriptionPromo: (plan_id, promo_code) => http("POST", "/admin/subscription/promo", { plan_id, promo_code }),
+  createSubscriptionOrder: (plan_id, promo_code) => http("POST", "/admin/subscription/order", promo_code ? { plan_id, promo_code } : { plan_id }),
+  verifySubscription: rzp => http("POST", "/admin/subscription/verify", rzp),
+  fakeSubscriptionPay: order_id => http("POST", "/admin/subscription/fake-pay", { order_id }),
+  register: d => http("POST", "/setup/register", d),
   acceptInvite: (token, password) => http("POST", "/setup/accept", { token, password }),
   shops: () => http("GET", "/platform/shops"),
   shop: i => http("GET", `/platform/shops/${i}`),
@@ -40,6 +46,8 @@ const API = {
   invite: i => http("POST", `/platform/shops/${i}/invite`),
   activate: i => http("POST", `/platform/shops/${i}/activate`),
   suspend: i => http("POST", `/platform/shops/${i}/suspend`),
+  grantSubscription: (i, plan_id) => http("POST", `/platform/shops/${i}/subscription`, { plan_id }),
+  platformSubscriptions: () => http("GET", "/platform/subscriptions"),
 };
 
 const $ = s => document.querySelector(s);
@@ -58,12 +66,13 @@ function adminNav(on) {
     pricing: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-8"/></svg>',
     qr: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6v-3"/></svg>',
     payments: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>',
+    subscription: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>',
     agent: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>'
   };
-  const items = [["orders", "Orders"], ["pricing", "Pricing"], ["qr", "QR"], ["payments", "Payments"], ["agent", "Agent"]];
+  const items = [["orders", "Orders"], ["pricing", "Pricing"], ["qr", "QR"], ["payments", "Payments"], ["subscription", "Plans"], ["agent", "Agent"]];
   const dlIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
   document.body.insertAdjacentHTML("afterbegin", `<nav class="nav"><div class="nav-inner">
-    <a class="brand" href="orders.html"><img src="../images/logo.svg" alt="AutoPrint"><span>AutoPrint</span><span class="brand-role">Owner</span></a>
+    <a class="brand" href="orders.html"><img src="../images/logo.png" alt="ScantoAutoPrint"><span class="brand-text-sr">ScantoAutoPrint</span><span class="brand-role">Owner</span></a>
     <div class="nav-links">${items.map(([p, t]) =>
       `<a href="${p}.html" class="${p === on ? "on" : ""}">${icons[p] || ""}<span>${t}</span></a>`).join("")}<a href="/download/agent.zip" download="agent.zip">${dlIcon}<span>Download Agent</span></a><a href="#" id="logout" class="logout-link"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Log out</span></a></div>
   </div></nav>`);
@@ -86,9 +95,24 @@ async function checkout(c, onFake) {
     order_id: c.order_id,
     amount: c.amount,
     currency: "INR",
-    name: c.shop_name || "AutoPrint",
-    description: "Self-service print order",
+    name: c.shop_name || "ScantoAutoPrint",
+    description: c.description || "Self-service print order",
+    prefill: c.prefill || undefined,
     handler: ok,
     modal: { ondismiss: () => no(new Error("Payment cancelled")) }
   }).open());
 }
+
+(function addWhatsAppHelp() {
+  if (document.getElementById("wa-float") || /^\/platform\//.test(location.pathname)) return;
+  const a = document.createElement("a");
+  a.id = "wa-float";
+  a.className = "wa-float noprint";
+  a.href = "https://wa.me/919982385483?text=" + encodeURIComponent("Hi, I need help with ScantoAutoPrint.");
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.title = "Need help? Chat on WhatsApp (9982385483)";
+  a.setAttribute("aria-label", "Chat on WhatsApp for help: 9982385483");
+  a.innerHTML = '<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16.04 3C8.86 3 3.04 8.82 3.04 16c0 2.3.6 4.55 1.75 6.53L3 29l6.65-1.74A12.94 12.94 0 0 0 16.04 29C23.22 29 29 23.18 29 16S23.22 3 16.04 3zm0 23.62c-2.06 0-4.08-.56-5.84-1.62l-.42-.25-3.95 1.03 1.05-3.85-.27-.44A10.6 10.6 0 0 1 5.42 16c0-5.85 4.76-10.62 10.62-10.62 5.85 0 10.62 4.77 10.62 10.62 0 5.86-4.77 10.62-10.62 10.62zm5.82-7.95c-.32-.16-1.88-.93-2.17-1.03-.29-.11-.5-.16-.71.16-.21.32-.82 1.03-1 1.24-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.59-.95-.85-1.59-1.89-1.78-2.21-.19-.32-.02-.49.14-.65.14-.14.32-.37.48-.55.16-.19.21-.32.32-.53.11-.21.05-.4-.03-.56-.08-.16-.71-1.72-.98-2.36-.26-.62-.52-.54-.71-.55h-.61c-.21 0-.56.08-.85.4-.29.32-1.11 1.09-1.11 2.65 0 1.56 1.14 3.07 1.3 3.28.16.21 2.24 3.42 5.43 4.8.76.33 1.35.52 1.81.67.76.24 1.45.21 2 .13.61-.09 1.88-.77 2.15-1.51.26-.74.26-1.38.18-1.51-.08-.13-.29-.21-.61-.37z"/></svg><span>Help · WhatsApp</span>';
+  document.body.appendChild(a);
+})();
