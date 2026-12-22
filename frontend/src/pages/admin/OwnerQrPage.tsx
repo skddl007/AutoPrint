@@ -109,8 +109,10 @@ async function buildPosterBlob(shopName: string, qrImg: HTMLImageElement, shopUr
   const pad = 22;
   const lockupGap = 14;
   const pillH = 42;
+  const websiteGap = 10;
+  const websiteH = 24;
   const boxW = qrSize + pad * 2;
-  const boxH = pad + qrSize + lockupGap + pillH + 18;
+  const boxH = pad + qrSize + lockupGap + pillH + websiteGap + websiteH + 16;
   const boxX = (W - boxW) / 2;
   const boxY = y + 40;
   roundRect(ctx, boxX, boxY, boxW, boxH, 24);
@@ -152,6 +154,11 @@ async function buildPosterBlob(shopName: string, qrImg: HTMLImageElement, shopUr
   ctx.fillText(brand, textX, pillY + 21);
 
   ctx.textAlign = "center";
+  ctx.font = `600 17px ${font}`;
+  ctx.fillStyle = "#1d4ed8";
+  ctx.fillText(WEBSITE_URL, W / 2, pillY + pillH + websiteGap + websiteH / 2, boxW - 40);
+
+  ctx.textAlign = "center";
   ctx.font = `500 18px ${font}`;
   ctx.fillStyle = "#64748b";
   let metaY = boxY + boxH + 34;
@@ -160,10 +167,6 @@ async function buildPosterBlob(shopName: string, qrImg: HTMLImageElement, shopUr
     metaY += 32;
   }
   ctx.fillText("Supports PDF, JPG & PNG · Pay via UPI or Cash", W / 2, metaY);
-  metaY += 34;
-  ctx.font = `600 18px ${font}`;
-  ctx.fillStyle = "#1d4ed8";
-  ctx.fillText(`Website: ${WEBSITE_URL}`, W / 2, metaY, W - 120);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Export failed"))), "image/png");
@@ -286,21 +289,18 @@ export function OwnerQrPage() {
                 Powered by <strong className="text-zinc-950">ScantoAutoPrint</strong>
               </span>
             </div>
-          </div>
-
-          {shopUrl && <p className="mt-4 break-all font-mono text-xs text-zinc-500">{shopUrl}</p>}
-          <p className="mt-1.5 text-xs text-zinc-500">Supports PDF, JPG &amp; PNG · Pay via UPI or Cash</p>
-          <p className="mt-2 text-xs text-zinc-600">
-            Website:{" "}
             <a
               href={WEBSITE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono font-semibold text-brand-700 hover:underline"
+              className="mt-2 font-mono text-xs font-semibold text-brand-700 hover:underline"
             >
               {WEBSITE_URL}
             </a>
-          </p>
+          </div>
+
+          {shopUrl && <p className="mt-4 break-all font-mono text-xs text-zinc-500">{shopUrl}</p>}
+          <p className="mt-1.5 text-xs text-zinc-500">Supports PDF, JPG &amp; PNG · Pay via UPI or Cash</p>
 
           <div className="noprint mt-6 grid w-full max-w-sm grid-cols-2 gap-3">
             <Button variant="outline" onClick={handleDownloadPoster} disabled={downloading || !shop}>
