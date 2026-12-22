@@ -241,9 +241,15 @@ if (-not $StackExists) {
 }
 else {
     Write-Host "==> Updating CloudFormation stack '$StackName' (preserving existing DBPassword/SecretKey unless specified)..." -ForegroundColor Cyan
+    $ExistingKeysRaw = & $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Parameters[].ParameterKey" --output text
+    $ExistingKeys = @()
+    if ($LASTEXITCODE -eq 0 -and $ExistingKeysRaw) {
+        $ExistingKeys = $ExistingKeysRaw -split "\s+"
+    }
     function ParamOrPrev([string]$key, [string]$val) {
         if ($val) { return "ParameterKey=$key,ParameterValue=$val" }
-        return "ParameterKey=$key,UsePreviousValue=true"
+        if ($ExistingKeys -contains $key) { return "ParameterKey=$key,UsePreviousValue=true" }
+        return "ParameterKey=$key,ParameterValue="
     }
 
     $Params = @(
