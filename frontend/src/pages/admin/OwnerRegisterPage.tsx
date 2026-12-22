@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { Check } from "lucide-react";
 import { API } from "@/lib/api";
 import { PublicLayout } from "@/components/layouts/PublicLayout";
+import { SeoHead } from "@/components/SeoHead";
 import { BackgroundBeams, Spotlight } from "@/components/aceternity/Spotlight";
 import { CardSpotlight } from "@/components/aceternity/CardEffects";
 import { AlertBanner } from "@/components/ui/AlertBanner";
@@ -45,6 +46,12 @@ export function OwnerRegisterPage() {
 
   return (
     <PublicLayout>
+      <SeoHead
+        title="Register Your Print Shop (10 Free Prints) — ScantoAutoPrint"
+        description="Register your eMitra Kendra, Jan Seva / CSC center, or Xerox shop on ScantoAutoPrint in 60 seconds and get 10 free trial prints."
+        path="/admin/register"
+        noindex
+      />
       <div className="relative overflow-hidden bg-[#030712] bg-grid-dark py-12 px-4 sm:px-6 sm:py-16">
         <Spotlight className="-top-40 left-0 md:left-32" fill="rgba(16, 185, 129, 0.22)" />
         <BackgroundBeams className="opacity-40" />

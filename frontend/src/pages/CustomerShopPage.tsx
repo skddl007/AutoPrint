@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { API, launchGatewayCheckout, type CreateOrderResponse, type PublicShop } from "@/lib/api";
+import { SeoHead } from "@/components/SeoHead";
 import { cn, rupees } from "@/lib/utils";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Badge } from "@/components/ui/Badge";
@@ -159,6 +160,12 @@ export function CustomerShopPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 px-4 py-6 sm:py-10">
+      <SeoHead
+        title={shop ? `${shop.name} — Instant QR Print | ScantoAutoPrint` : "Print Shop — ScantoAutoPrint"}
+        description="Upload your PDF or image document, pay via UPI or cash, and auto-print at the shop counter."
+        path={slug ? `/s/${slug}` : "/shop"}
+        noindex
+      />
       <div className="mx-auto max-w-lg">
         <div className="mb-6 flex items-center justify-between gap-4">
           <Link to="/index.html" className="flex items-center gap-2">

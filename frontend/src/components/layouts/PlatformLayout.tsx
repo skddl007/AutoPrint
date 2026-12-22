@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { LogOut, Store } from "lucide-react";
 import { API } from "@/lib/api";
+import { SeoHead } from "@/components/SeoHead";
 import { CmykRegistration } from "@/components/ui/MotionPrimitives";
 
 export function PlatformLayout({ children }: { children: React.ReactNode }) {
@@ -17,6 +18,12 @@ export function PlatformLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      <SeoHead
+        title="Platform Admin — ScantoAutoPrint"
+        description="Platform administration portal."
+        path="/platform/shops"
+        noindex
+      />
       <header className="noprint sticky top-0 z-40 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">

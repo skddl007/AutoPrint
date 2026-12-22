@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { Lock, Phone } from "lucide-react";
 import { API } from "@/lib/api";
 import { PublicLayout } from "@/components/layouts/PublicLayout";
+import { SeoHead } from "@/components/SeoHead";
 import { BackgroundBeams, Spotlight } from "@/components/aceternity/Spotlight";
 import { CardSpotlight } from "@/components/aceternity/CardEffects";
 import { AlertBanner } from "@/components/ui/AlertBanner";
@@ -36,6 +37,12 @@ export function PlatformLoginPage() {
 
   return (
     <PublicLayout>
+      <SeoHead
+        title="Platform Admin Login — ScantoAutoPrint"
+        description="Platform administrator login."
+        path="/platform/login"
+        noindex
+      />
       <div className="relative overflow-hidden bg-[#030712] bg-grid-dark py-12 px-4 sm:px-6 sm:py-16">
         <Spotlight className="-top-40 left-0 md:left-32" fill="rgba(245, 158, 11, 0.18)" />
         <BackgroundBeams className="opacity-40" />

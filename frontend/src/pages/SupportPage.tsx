@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Mail, Phone } from "lucide-react";
 import { PublicLayout } from "@/components/layouts/PublicLayout";
+import { SeoHead, SITE_URL } from "@/components/SeoHead";
 import { CardSpotlight } from "@/components/aceternity/CardEffects";
 import { buttonVariants } from "@/components/ui/Button";
 import { Reveal, STUDIO_EASE } from "@/components/ui/MotionPrimitives";
@@ -32,6 +33,22 @@ export function SupportPage() {
 
   return (
     <PublicLayout>
+      <SeoHead
+        title="Help & Troubleshooting FAQ — ScantoAutoPrint"
+        description="Troubleshooting guide and FAQ for ScantoAutoPrint shop owners and walk-in customers: Windows Print Agent pairing, UPI payments, offline protection, and refunds."
+        path="/support"
+        keywords="ScantoAutoPrint support, Windows Print Agent offline, eMitra printer agent help, QR printing FAQ"
+        structuredData={{
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          url: `${SITE_URL}/support`,
+          mainEntity: SUPPORT_FAQS.map((f) => ({
+            "@type": "Question",
+            name: f.q,
+            acceptedAnswer: { "@type": "Answer", text: f.a },
+          })),
+        }}
+      />
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
         <Reveal>
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">Help center</span>

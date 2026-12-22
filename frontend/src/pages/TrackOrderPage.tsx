@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Clock, Lock, Printer, RefreshCw } from "lucide-react";
 import { API, type TrackOrder } from "@/lib/api";
+import { SeoHead } from "@/components/SeoHead";
 import { cn, rupees } from "@/lib/utils";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
@@ -112,6 +113,12 @@ export function TrackOrderPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 px-4 py-6 sm:py-10">
+      <SeoHead
+        title="Track Your Print Order — ScantoAutoPrint"
+        description="Live print queue status for your ScantoAutoPrint order."
+        path="/track"
+        noindex
+      />
       <div className="mx-auto max-w-lg">
         <div className="mb-6 flex items-center justify-between gap-4">
           <Link to="/index.html" className="flex items-center gap-2">

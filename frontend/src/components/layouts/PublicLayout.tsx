@@ -7,12 +7,12 @@ import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/Button";
 
 const navItems = [
-  { label: "How it works", href: "/index.html#how-it-works" },
-  { label: "Features", href: "/index.html#features" },
-  { label: "Pricing (INR)", href: "/index.html#pricing" },
-  { label: "For shops", href: "/for-shops.html", match: "/for-shops" },
-  { label: "Support", href: "/support.html", match: "/support" },
-  { label: "Contact Us", href: "/contact.html", match: "/contact" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "For counters", href: "/#target-counters" },
+  { label: "Pricing (INR)", href: "/#pricing" },
+  { label: "For shops", href: "/for-shops", match: "/for-shops" },
+  { label: "Support", href: "/support", match: "/support" },
+  { label: "Contact Us", href: "/contact", match: "/contact" },
 ];
 
 export function PublicHeader() {
@@ -42,7 +42,7 @@ export function PublicHeader() {
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <Link to="/index.html" className="flex items-center gap-2.5 shrink-0">
+        <Link to="/" className="flex items-center gap-2.5 shrink-0">
           <span className="inline-flex items-center rounded-xl bg-white px-2.5 py-1 shadow-xs">
             <img src="/images/logo.png" alt="ScantoAutoPrint" className="h-6 w-auto" />
             <span className="sr-only">ScantoAutoPrint</span>
@@ -181,14 +181,14 @@ export function PublicFooter() {
         <div className="rounded-3xl border border-slate-800/90 bg-slate-900/50 p-6 backdrop-blur-md sm:p-10">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">
             {/* Brand + Support Summary */}
-            <div className="space-y-4 lg:col-span-5">
-              <Link to="/index.html" className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 shadow-xs">
+            <div className="space-y-4 lg:col-span-4">
+              <Link to="/" className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 shadow-xs">
                 <img src="/images/logo.png" alt="ScantoAutoPrint" className="h-7 w-auto" />
                 <span className="sr-only">ScantoAutoPrint</span>
               </Link>
               <p className="max-w-sm text-sm leading-relaxed text-slate-300">
-                Instant QR-based walk-in printing for local print shops. Silent Windows printing, INR pricing, and
-                30-minute automatic file deletion.
+                QR-based self-service auto-printing for Rajasthan eMitra Kendras, Jan Seva / CSC centers, Xerox shops &amp;
+                cybercafes. Direct UPI, INR pricing, and 30-minute automatic file deletion.
               </p>
 
               <div className="flex flex-col gap-2 pt-1 text-xs text-slate-300">
@@ -216,15 +216,31 @@ export function PublicFooter() {
             </div>
 
             {/* Links Columns */}
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-3">
               <h4 className="mb-3.5 font-mono text-[11px] font-bold uppercase tracking-widest text-cyan-300">
-                Product
+                Solutions
               </h4>
               <ul className="space-y-2.5 text-sm">
-                <li><Link to="/index.html" className="hover:text-white transition-colors">Home</Link></li>
-                <li><a href="/index.html#how-it-works" className="hover:text-white transition-colors">How it works</a></li>
-                <li><a href="/index.html#pricing" className="hover:text-white transition-colors">INR Pricing</a></li>
-                <li><Link to="/for-shops.html" className="hover:text-white transition-colors">For print shops</Link></li>
+                <li>
+                  <Link to="/emitra-printing" className="hover:text-white transition-colors">
+                    eMitra Kendra (Rajasthan)
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/jan-seva-kendra-printing" className="hover:text-white transition-colors">
+                    Jan Seva Kendra / CSC
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/xerox-cybercafe-printing" className="hover:text-white transition-colors">
+                    Xerox &amp; Cybercafes
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/for-shops" className="hover:text-white transition-colors">
+                    Windows Agent Setup
+                  </Link>
+                </li>
               </ul>
             </div>
 
@@ -233,9 +249,10 @@ export function PublicFooter() {
                 Portals
               </h4>
               <ul className="space-y-2.5 text-sm">
+                <li><Link to="/" className="hover:text-white transition-colors">Home</Link></li>
+                <li><a href="/#pricing" className="hover:text-white transition-colors">INR Pricing</a></li>
                 <li><Link to="/admin/login.html" className="hover:text-white transition-colors">Owner login</Link></li>
                 <li><Link to="/admin/register.html" className="hover:text-white transition-colors">Register shop</Link></li>
-                <li><Link to="/support.html" className="hover:text-white transition-colors">Help &amp; FAQ</Link></li>
                 <li>
                   <a href={apiUrl("/download/agent.zip")} download="agent.zip" className="hover:text-white transition-colors">
                     Windows Agent
@@ -246,13 +263,14 @@ export function PublicFooter() {
 
             <div className="lg:col-span-3">
               <h4 className="mb-3.5 font-mono text-[11px] font-bold uppercase tracking-widest text-emerald-300">
-                Policies
+                Support &amp; Policies
               </h4>
               <ul className="space-y-2.5 text-sm">
-                <li><Link to="/contact.html" className="hover:text-white transition-colors">Contact Us</Link></li>
-                <li><Link to="/terms.html" className="hover:text-white transition-colors">Terms &amp; Conditions</Link></li>
-                <li><Link to="/refunds.html" className="hover:text-white transition-colors">Refunds &amp; Cancellations</Link></li>
-                <li><Link to="/privacy.html" className="hover:text-white transition-colors">Privacy Policy</Link></li>
+                <li><Link to="/support" className="hover:text-white transition-colors">Help &amp; FAQ</Link></li>
+                <li><Link to="/contact" className="hover:text-white transition-colors">Contact Us</Link></li>
+                <li><Link to="/terms" className="hover:text-white transition-colors">Terms &amp; Conditions</Link></li>
+                <li><Link to="/refunds" className="hover:text-white transition-colors">Refunds &amp; Cancellations</Link></li>
+                <li><Link to="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
               </ul>
             </div>
           </div>

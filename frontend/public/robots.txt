@@ -1,0 +1,24 @@
+User-agent: *
+Allow: /
+Allow: /for-shops
+Allow: /emitra-printing
+Allow: /jan-seva-kendra-printing
+Allow: /xerox-cybercafe-printing
+Allow: /support
+Allow: /contact
+Allow: /terms
+Allow: /refunds
+Allow: /privacy
+
+Disallow: /admin/
+Disallow: /platform/
+Disallow: /setup
+Disallow: /shop
+Disallow: /track
+Disallow: /s/
+Disallow: /api/
+Disallow: /public/
+Disallow: /webhooks/
+Disallow: /agent/
+
+Sitemap: https://scantoautoprint.shop/sitemap.xml

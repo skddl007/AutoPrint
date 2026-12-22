@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
-import { Check, Mail, Phone } from "lucide-react";
+import { ArrowRight, Check, Mail, Phone } from "lucide-react";
 import { PublicLayout } from "@/components/layouts/PublicLayout";
+import { SeoHead } from "@/components/SeoHead";
 import { CardSpotlight } from "@/components/aceternity/CardEffects";
 import { Spotlight } from "@/components/aceternity/Spotlight";
 import { buttonVariants } from "@/components/ui/Button";
@@ -9,6 +10,12 @@ import { Reveal } from "@/components/ui/MotionPrimitives";
 export function ForShopsPage() {
   return (
     <PublicLayout>
+      <SeoHead
+        title="For Print Shops — Set Up QR Auto-Printing for eMitra, CSC & Xerox | ScantoAutoPrint"
+        description="Turn any Windows printer at your eMitra Kendra, Jan Seva / CSC center, or Xerox shop into a self-service QR auto-print station in 4 steps. Start with 10 free prints."
+        path="/for-shops"
+        keywords="Windows print agent setup, eMitra QR print setup, CSC Digital Seva printer automation, Xerox shop UPI print setup"
+      />
       <div className="relative overflow-hidden bg-[#030712] bg-grid-dark">
         <Spotlight className="-top-40 left-0 md:left-40" fill="rgba(99, 102, 241, 0.25)" />
         <div className="relative z-10 mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
@@ -20,9 +27,50 @@ export function ForShopsPage() {
               Turn any Windows printer into a self-service ScantoAutoPrint station
             </h1>
             <p className="mt-3 text-base text-slate-300">
-              Stop receiving customer files on WhatsApp or pendrives. Set up ScantoAutoPrint in four simple steps.
+              Built for <strong className="text-white">eMitra Kendras (Rajasthan)</strong>,{" "}
+              <strong className="text-white">Jan Seva Kendra / CSC centers</strong>, and{" "}
+              <strong className="text-white">Xerox &amp; cybercafes</strong>. Stop receiving customer files on WhatsApp
+              or pendrives—set up ScantoAutoPrint in four simple steps.
             </p>
           </Reveal>
+
+          <div className="mt-8 grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                tag: "Highest Priority · Rajasthan",
+                title: "eMitra Kendra Owners",
+                desc: "Automate certificates, application forms & receipts safely.",
+                to: "/emitra-printing",
+              },
+              {
+                tag: "Digital Public Services",
+                title: "Jan Seva Kendra / CSC",
+                desc: "Speed up citizen printouts without WhatsApp clutter.",
+                to: "/jan-seva-kendra-printing",
+              },
+              {
+                tag: "Photocopy & Cybercafe",
+                title: "Xerox & Cybercafes",
+                desc: "Automated PDF & photo printing with UPI upfront.",
+                to: "/xerox-cybercafe-printing",
+              },
+            ].map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="group rounded-2xl border border-slate-800 bg-slate-900/75 p-4 hover:border-cyan-400/50 transition-colors"
+              >
+                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                  {item.tag}
+                </span>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <strong className="font-display text-base font-bold text-white">{item.title}</strong>
+                  <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-cyan-300 transition-colors" />
+                </div>
+                <p className="mt-1 text-xs text-slate-400">{item.desc}</p>
+              </Link>
+            ))}
+          </div>
 
           <div className="mt-8 grid gap-6 md:grid-cols-2">
             <CardSpotlight glowColor="rgba(6, 182, 212, 0.2)">

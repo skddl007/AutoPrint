@@ -1,11 +1,17 @@
 import { Link } from "react-router-dom";
 import { PublicLayout } from "@/components/layouts/PublicLayout";
+import { SeoHead } from "@/components/SeoHead";
 import { CardSpotlight } from "@/components/aceternity/CardEffects";
 import { Reveal } from "@/components/ui/MotionPrimitives";
 
 export function TermsPage() {
   return (
     <PublicLayout>
+      <SeoHead
+        title="Terms & Conditions — ScantoAutoPrint"
+        description="Terms & Conditions for walk-in print customers and partner print shops (eMitra, CSC, Xerox) using ScantoAutoPrint."
+        path="/terms"
+      />
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
         <Reveal>
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">
@@ -121,6 +127,11 @@ export function TermsPage() {
 export function RefundsPage() {
   return (
     <PublicLayout>
+      <SeoHead
+        title="Refund & Cancellation Policy — ScantoAutoPrint"
+        description="Transparent refund and cancellation rules in INR for walk-in print orders and shop owner subscription plans on ScantoAutoPrint."
+        path="/refunds"
+      />
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
         <Reveal>
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">
@@ -238,6 +249,11 @@ export function RefundsPage() {
 export function PrivacyPage() {
   return (
     <PublicLayout>
+      <SeoHead
+        title="Privacy Policy & 30-Min Auto-Deletion — ScantoAutoPrint"
+        description="Learn how ScantoAutoPrint protects Aadhaar, certificates, and customer files with automatic 30-minute deletion and encrypted credentials."
+        path="/privacy"
+      />
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
         <Reveal>
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">Privacy Policy</span>

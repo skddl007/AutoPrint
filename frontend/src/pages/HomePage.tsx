@@ -4,11 +4,14 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
   ArrowUpRight,
+  Building2,
   Check,
   ChevronDown,
   FileText,
+  Landmark,
   Pause,
   Play,
+  Printer,
   QrCode,
   ShieldAlert,
   ShieldCheck,
@@ -19,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { PublicLayout } from "@/components/layouts/PublicLayout";
+import { SeoHead, SITE_URL } from "@/components/SeoHead";
 import { BackgroundBeams, Spotlight } from "@/components/aceternity/Spotlight";
 import { ContainerScroll } from "@/components/aceternity/ContainerScroll";
 import { CardSpotlight, HoverEffectGrid, MovingBorderFrame } from "@/components/aceternity/CardEffects";
@@ -44,6 +48,97 @@ const FAQS = [
   {
     q: "How do shop owners receive online payments?",
     a: "Owners connect Cashfree (UPI/Bank payout or API keys) or their Razorpay account via OAuth in the Payments tab. Customer payments settle directly to the shop.",
+  },
+  {
+    q: "Is ScantoAutoPrint safe for eMitra Kendra & CSC Digital Seva PCs?",
+    a: "Yes. Customers never plug pendrives into your eMitra or CSC computer and never need your personal WhatsApp. The lightweight Windows Print Agent runs quietly alongside SSO/Digital Seva portals and routes only paid print jobs.",
+  },
+  {
+    q: "Which printers and document types are supported?",
+    a: "Any printer installed on Windows 10/11 (HP, Canon, Epson, Brother, Ricoh laser or ink-tank) is supported. Customers can upload PDF, JPG, and PNG files up to 20 MB and 500 pages—ideal for certificates, forms, receipts, resumes, and notes.",
+  },
+];
+
+const TARGET_COUNTERS = [
+  {
+    id: "emitra",
+    priority: "Highest Priority · Rajasthan",
+    badgeTone: "good" as const,
+    icon: Landmark,
+    title: "eMitra Kendra Owners",
+    subtitle: "Rajasthan operators printing certificates, forms & receipts",
+    desc: "Keep your eMitra SSO PC safe from customer pendrives and WhatsApp clutter. Walk-in citizens scan your QR standee to print Bonafide, Caste, Income, Jan Aadhaar, Ration Card & exam forms automatically.",
+    bullets: [
+      "Zero USB virus risk on your eMitra & biometric PC",
+      "Instant INR page count for certificates & receipts",
+      "30-minute auto-delete for sensitive citizen IDs",
+    ],
+    cta: "eMitra Auto-Print Guide",
+    href: "/emitra-printing",
+    featured: true,
+  },
+  {
+    id: "csc",
+    priority: "Digital Public Services",
+    badgeTone: "brand" as const,
+    icon: Building2,
+    title: "Jan Seva Kendra / CSC Owners",
+    subtitle: "Operators delivering citizen & Digital Seva services",
+    desc: "Serve citizens faster without pausing Digital Seva form entry. Accept direct UPI or counter cash for Aadhaar/PAN slips, Ayushman cards, Bhulekh copies, scholarship forms, and banking receipts.",
+    bullets: [
+      "No sharing personal WhatsApp with walk-in visitors",
+      "Direct UPI settlement to your CSC bank account",
+      "Separate B&W and Colour printer routing",
+    ],
+    cta: "Jan Seva / CSC Solution",
+    href: "/jan-seva-kendra-printing",
+    featured: false,
+  },
+  {
+    id: "xerox",
+    priority: "Automated Print Shops",
+    badgeTone: "neutral" as const,
+    icon: Printer,
+    title: "Xerox & Cybercafe Owners",
+    subtitle: "Small businesses automating walk-in document printing",
+    desc: "Eliminate manual file downloads during peak hours. Students and walk-in customers scan your QR to print resumes, college notes, admit cards, and photos—paying upfront before paper is printed.",
+    bullets: [
+      "Supports PDF, JPG & PNG up to 20 MB (500 pages)",
+      "Large-job approval guard & 1-click Reprint fallback",
+      "Starts at ₹99/month after 10 free trial prints",
+    ],
+    cta: "Xerox & Cybercafe Guide",
+    href: "/xerox-cybercafe-printing",
+    featured: false,
+  },
+];
+
+const HOME_JSON_LD = [
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "ScantoAutoPrint",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Windows 10, Windows 11, Web",
+    url: `${SITE_URL}/`,
+    description:
+      "QR self-service auto-printing software for Rajasthan eMitra Kendras, Jan Seva Kendra / CSC Digital Seva centers, Xerox shops, and cybercafes.",
+    offers: {
+      "@type": "AggregateOffer",
+      priceCurrency: "INR",
+      lowPrice: "0",
+      highPrice: "999",
+      offerCount: "4",
+    },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
   },
 ];
 
@@ -136,6 +231,13 @@ export function HomePage() {
 
   return (
     <PublicLayout>
+      <SeoHead
+        title="ScantoAutoPrint — QR Auto-Print Software for eMitra, CSC Jan Seva Kendra & Xerox Shops"
+        description="Automate walk-in document printing for Rajasthan eMitra Kendras, Jan Seva Kendra / CSC centers, and Xerox & cybercafes. Customers scan your counter QR, upload PDFs, pay via UPI or cash, and print silently."
+        path="/"
+        keywords="eMitra print software, eMitra Kendra auto print Rajasthan, Jan Seva Kendra print software, CSC Digital Seva printing automation, Xerox shop auto print software, cybercafe QR printing India"
+        structuredData={HOME_JSON_LD}
+      />
       {/* HERO: Centered Monumental Aceternity Spotlight + BackgroundBeams + 3D ContainerScroll */}
       <section className="relative overflow-hidden border-b border-slate-800/80 bg-[#030712] bg-grid-dark pt-14 pb-16 sm:pt-20 sm:pb-24">
         <Spotlight className="-top-40 left-0 md:left-44 md:-top-20" fill="rgba(99, 102, 241, 0.34)" />
@@ -152,7 +254,7 @@ export function HomePage() {
             >
               <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" aria-hidden="true" />
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-indigo-200">
-                Zero-queue QR printing for local print shops
+                QR auto-print for eMitra, Jan Seva / CSC &amp; Xerox counters
               </span>
             </motion.div>
 
@@ -174,8 +276,10 @@ export function HomePage() {
               transition={{ duration: 0.5, delay: 0.12, ease: STUDIO_EASE }}
               className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg"
             >
-              Customers scan your shop&apos;s QR code, upload PDFs or photos from their phone, pay by UPI or cash, and
-              jobs print silently on your Windows counter printer—no WhatsApp forwarding or USB drives needed.
+              Built for <strong className="text-white">eMitra Kendras (Rajasthan)</strong>,{" "}
+              <strong className="text-white">Jan Seva / CSC centers</strong>, and{" "}
+              <strong className="text-white">Xerox &amp; cybercafes</strong>. Customers scan your counter QR, upload
+              certificates, forms, or PDFs, pay by UPI or cash, and jobs print silently—no WhatsApp or pendrive needed.
             </motion.p>
 
             <motion.div
@@ -327,6 +431,72 @@ export function HomePage() {
 
       {/* Scroll-Parallax Dual-Row Image Gallery */}
       <ScrollParallaxGallery />
+
+      {/* TARGET AUDIENCE POSITIONING: Built for eMitra, Jan Seva / CSC & Xerox Counters */}
+      <section id="target-counters" className="border-b border-slate-800/80 bg-[#030712] bg-grid-dark py-16 sm:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <Reveal className="mx-auto max-w-2xl text-center">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">
+              Tailored for Indian Service Counters
+            </span>
+            <h2 className="mt-2 font-display text-3xl font-bold text-white sm:text-4xl">
+              Built for eMitra, Jan Seva / CSC &amp; Xerox shops
+            </h2>
+            <p className="mt-3 text-base text-slate-400">
+              Stop pausing portal work to download WhatsApp PDFs or risk pendrive viruses. Automate walk-in printing
+              across certificates, government forms, receipts, and everyday documents.
+            </p>
+          </Reveal>
+
+          <div className="mt-12 grid gap-6 lg:grid-cols-3 items-stretch">
+            {TARGET_COUNTERS.map((seg) => {
+              const Icon = seg.icon;
+              return (
+                <CardSpotlight
+                  key={seg.id}
+                  className={cn(
+                    "flex flex-col justify-between",
+                    seg.featured && "border-cyan-400/50 shadow-[0_0_36px_-14px_rgba(6,182,212,0.45)]"
+                  )}
+                  glowColor={seg.featured ? "rgba(6, 182, 212, 0.26)" : "rgba(99, 102, 241, 0.2)"}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge tone={seg.badgeTone}>{seg.priority}</Badge>
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-cyan-300">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                    </div>
+                    <h3 className="mt-4 font-display text-xl font-bold text-white">{seg.title}</h3>
+                    <p className="mt-1 font-mono text-xs text-cyan-300/90">{seg.subtitle}</p>
+                    <p className="mt-3 text-sm leading-relaxed text-slate-300">{seg.desc}</p>
+                    <ul className="mt-5 space-y-2.5 border-t border-slate-800 pt-4 text-sm text-slate-300">
+                      {seg.bullets.map((b) => (
+                        <li key={b} className="flex items-start gap-2">
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <Link
+                    to={seg.href}
+                    className={buttonVariants({
+                      variant: seg.featured ? "primary" : "darkOutline",
+                      fullWidth: true,
+                      className: "mt-6",
+                    })}
+                  >
+                    <span>{seg.cta}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </CardSpotlight>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* SECTION 2: Scroll-Scrubbed Video + Synced Morphing Media Stage */}
       <section id="how-it-works" className="relative border-b border-slate-800/80 bg-[#050A18] py-16 sm:py-24">

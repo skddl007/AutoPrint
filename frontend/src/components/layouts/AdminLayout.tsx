@@ -17,6 +17,7 @@ import {
 import { API, apiUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "@/components/CommandPalette";
+import { SeoHead } from "@/components/SeoHead";
 import { CmykRegistration } from "@/components/ui/MotionPrimitives";
 
 const adminNavItems = [
@@ -51,6 +52,12 @@ export function AdminLayout({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
+      <SeoHead
+        title="Owner Dashboard — ScantoAutoPrint"
+        description="Manage print orders, INR pricing, shop QR, UPI payments, and Windows Print Agent."
+        path={pathname}
+        noindex
+      />
       {/* Desktop Left Studio Sidebar */}
       <aside className="noprint hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between border-r border-zinc-200/80 bg-white px-4 py-5">
         <div className="space-y-6">

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { PublicLayout } from "@/components/layouts/PublicLayout";
+import { SeoHead } from "@/components/SeoHead";
 import { CardSpotlight } from "@/components/aceternity/CardEffects";
 import { buttonVariants } from "@/components/ui/Button";
 import { Reveal } from "@/components/ui/MotionPrimitives";
@@ -8,6 +9,12 @@ import { Reveal } from "@/components/ui/MotionPrimitives";
 export function ContactPage() {
   return (
     <PublicLayout>
+      <SeoHead
+        title="Contact Us — ScantoAutoPrint Support & Shop Onboarding"
+        description="Contact ScantoAutoPrint for eMitra Kendra, Jan Seva / CSC, or Xerox shop onboarding, Windows Print Agent setup, order support, or INR billing inquiries."
+        path="/contact"
+        keywords="ScantoAutoPrint contact, print shop onboarding India, eMitra print software support"
+      />
       <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
         <Reveal>
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-cyan-400">Contact Us</span>

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { CheckCircle2, CreditCard, Printer } from "lucide-react";
 import { API, apiUrl, type SetupStatus } from "@/lib/api";
+import { SeoHead } from "@/components/SeoHead";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonVariants } from "@/components/ui/Button";
@@ -159,6 +160,12 @@ export function ShopSetupPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 px-4 py-8 sm:py-12">
+      <SeoHead
+        title="Shop Setup Wizard — ScantoAutoPrint"
+        description="Complete your ScantoAutoPrint shop setup."
+        path="/setup"
+        noindex
+      />
       <div className="mx-auto max-w-lg">
         <div className="mb-6 flex items-center justify-between gap-4">
           <Link to="/index.html" className="flex items-center gap-2">

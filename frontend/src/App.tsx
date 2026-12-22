@@ -7,6 +7,15 @@ import { CustomerShopPage } from "@/pages/CustomerShopPage";
 import { TrackOrderPage } from "@/pages/TrackOrderPage";
 
 const ForShopsPage = lazy(() => import("@/pages/ForShopsPage").then((m) => ({ default: m.ForShopsPage })));
+const EmitraPrintingPage = lazy(() =>
+  import("@/pages/AudienceSolutionPage").then((m) => ({ default: m.EmitraPrintingPage }))
+);
+const JanSevaPrintingPage = lazy(() =>
+  import("@/pages/AudienceSolutionPage").then((m) => ({ default: m.JanSevaPrintingPage }))
+);
+const XeroxCybercafePage = lazy(() =>
+  import("@/pages/AudienceSolutionPage").then((m) => ({ default: m.XeroxCybercafePage }))
+);
 const SupportPage = lazy(() => import("@/pages/SupportPage").then((m) => ({ default: m.SupportPage })));
 const ContactPage = lazy(() => import("@/pages/ContactPage").then((m) => ({ default: m.ContactPage })));
 const TermsPage = lazy(() => import("@/pages/LegalPages").then((m) => ({ default: m.TermsPage })));
@@ -59,6 +68,12 @@ export function App() {
             <Route path="/index.html" element={<HomePage />} />
             <Route path="/for-shops" element={<ForShopsPage />} />
             <Route path="/for-shops.html" element={<ForShopsPage />} />
+            <Route path="/emitra-printing" element={<EmitraPrintingPage />} />
+            <Route path="/emitra-printing.html" element={<EmitraPrintingPage />} />
+            <Route path="/jan-seva-kendra-printing" element={<JanSevaPrintingPage />} />
+            <Route path="/jan-seva-kendra-printing.html" element={<JanSevaPrintingPage />} />
+            <Route path="/xerox-cybercafe-printing" element={<XeroxCybercafePage />} />
+            <Route path="/xerox-cybercafe-printing.html" element={<XeroxCybercafePage />} />
             <Route path="/support" element={<SupportPage />} />
             <Route path="/support.html" element={<SupportPage />} />
             <Route path="/contact" element={<ContactPage />} />
