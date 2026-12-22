@@ -71,7 +71,10 @@ class Order(Base):
     file_key: Mapped[str | None]
     file_delete_at: Mapped[datetime | None]
     tracking_token_hash: Mapped[str] = mapped_column(unique=True)
+    payment_provider: Mapped[str | None]
     rzp_order_id: Mapped[str | None] = mapped_column(unique=True)
+    cf_order_id: Mapped[str | None] = mapped_column(unique=True)
+    cf_payment_session_id: Mapped[str | None]
     paid: Mapped[bool] = mapped_column(default=False)
     trial_counted: Mapped[bool] = mapped_column(default=False)
     claimed_at: Mapped[datetime | None]
@@ -82,7 +85,9 @@ class Payment(Base):
     __tablename__ = "payments"
     id: Mapped[uuid.UUID] = pk()
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"))
-    rzp_payment_id: Mapped[str] = mapped_column(unique=True)
+    provider: Mapped[str] = mapped_column(default="razorpay")
+    rzp_payment_id: Mapped[str | None] = mapped_column(unique=True)
+    provider_payment_id: Mapped[str | None] = mapped_column(unique=True)
     amount: Mapped[int]
     status: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(default=now)
@@ -127,13 +132,25 @@ class ShopInvite(Base):
 class ShopPaymentAccount(Base):
     __tablename__ = "shop_payment_accounts"
     shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"), primary_key=True)
-    rzp_account_id: Mapped[str] = mapped_column(unique=True)
-    access_token_enc: Mapped[str]
-    refresh_token_enc: Mapped[str]
-    public_token: Mapped[str]
-    token_expires_at: Mapped[datetime]
-    status: Mapped[str]
-    connected_at: Mapped[datetime] = mapped_column(default=now)
+    provider: Mapped[str] = mapped_column(default="razorpay")
+    rzp_account_id: Mapped[str | None] = mapped_column(unique=True)
+    access_token_enc: Mapped[str | None]
+    refresh_token_enc: Mapped[str | None]
+    public_token: Mapped[str | None]
+    token_expires_at: Mapped[datetime | None]
+    status: Mapped[str] = mapped_column(default="not_connected")
+    connected_at: Mapped[datetime | None] = mapped_column(default=now)
+    cf_status: Mapped[str | None]
+    cf_mode: Mapped[str | None]
+    cf_vendor_id: Mapped[str | None]
+    cf_merchant_id: Mapped[str | None]
+    cf_client_id_enc: Mapped[str | None]
+    cf_client_secret_enc: Mapped[str | None]
+    cf_access_token_enc: Mapped[str | None]
+    cf_refresh_token_enc: Mapped[str | None]
+    cf_token_expires_at: Mapped[datetime | None]
+    cf_payout_summary: Mapped[str | None]
+    cf_connected_at: Mapped[datetime | None]
 
 
 class ShopSubscription(Base):
@@ -149,8 +166,12 @@ class ShopSubscription(Base):
     amount: Mapped[int]
     promo_code: Mapped[str | None]
     status: Mapped[str] = mapped_column(default="pending")
+    provider: Mapped[str] = mapped_column(default="razorpay")
     rzp_order_id: Mapped[str | None] = mapped_column(unique=True)
     rzp_payment_id: Mapped[str | None] = mapped_column(unique=True)
+    cf_order_id: Mapped[str | None] = mapped_column(unique=True)
+    cf_payment_id: Mapped[str | None] = mapped_column(unique=True)
+    cf_payment_session_id: Mapped[str | None]
     starts_at: Mapped[datetime | None]
     ends_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=now)

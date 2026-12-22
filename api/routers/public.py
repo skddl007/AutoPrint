@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
-from ..models import Order, Payment, Shop
+from ..models import Order, Payment, Shop, ShopPaymentAccount
 from ..security import hash_token, new_token, rate_limit
 from ..services import orders as svc
 from ..services import payments, pdf
@@ -32,6 +32,7 @@ def online_ok(db, shop_id):
 @router.get("/shops/{slug}")
 def get_shop(slug: str, db: Session = Depends(get_db)):
     s = live_shop(db, slug)
+    acct = db.get(ShopPaymentAccount, s.id)
     return {
         "name": s.name,
         "address": s.address,
@@ -40,6 +41,7 @@ def get_shop(slug: str, db: Session = Depends(get_db)):
         "accepting": svc.accepting(db, s),
         "subscription_expired": s.status == "live" and not sub_svc.can_accept_prints(s),
         "online_payment": online_ok(db, s.id),
+        "payment_provider": payments.active_provider_for_shop(acct),
     }
 
 
@@ -90,7 +92,7 @@ def pay(body: PayIn, x_tracking_token: str = Header(...), db: Session = Depends(
     if not shop or not svc.accepting(db, shop):
         raise HTTPException(403, "This shop is not accepting print orders right now")
     if body.method == "cash":
-        if order.rzp_order_id:
+        if order.rzp_order_id or order.cf_order_id:
             raise HTTPException(409, "An online payment was already started for this order")
         svc.move(order, "NEEDS_APPROVAL")
         db.commit()
@@ -104,7 +106,6 @@ def pay(body: PayIn, x_tracking_token: str = Header(...), db: Session = Depends(
     order_id = order.id
     checkout = payments.create_order(db, order)
     refreshed = db.get(Order, order_id)
-    refreshed.rzp_order_id = checkout["order_id"]
     shop = db.get(Shop, refreshed.shop_id)
     checkout["shop_name"] = shop.name if shop else "ScantoAutoPrint"
     db.commit()
@@ -112,8 +113,10 @@ def pay(body: PayIn, x_tracking_token: str = Header(...), db: Session = Depends(
 
 
 class VerifyIn(BaseModel):
-    razorpay_order_id: str
-    razorpay_payment_id: str
+    provider: str = ""
+    order_id: str = ""
+    razorpay_order_id: str = ""
+    razorpay_payment_id: str = ""
     razorpay_signature: str = ""
 
 
@@ -125,17 +128,37 @@ def verify_payment(body: VerifyIn, x_tracking_token: str = Header(...), db: Sess
     if order.status not in ("PENDING_PAYMENT", "EXPIRED"):
         raise HTTPException(409, "This order can no longer be paid")
     order_id = order.id
-    captured = payments.verify_order_payment(
-        db, order, body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature
+    gateway_order_id = body.order_id or body.razorpay_order_id
+    captured, resolved_pid = payments.verify_order_payment(
+        db,
+        order,
+        provider=body.provider,
+        order_id=gateway_order_id,
+        payment_id=body.razorpay_payment_id,
+        signature=body.razorpay_signature,
     )
     if not captured:
         return {"ok": False, "pending": True}
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order.paid:
         return {"ok": True, "status": order.status}
-    if not db.scalar(select(Payment.id).where(Payment.rzp_payment_id == body.razorpay_payment_id)):
-        db.add(Payment(order_id=order.id, rzp_payment_id=body.razorpay_payment_id,
-                       amount=order.amount, status="captured"))
+    resolved_provider = body.provider or order.payment_provider or ("cashfree" if order.cf_order_id and not order.rzp_order_id else "razorpay")
+    dup = db.scalar(
+        select(Payment.id).where(
+            (Payment.provider_payment_id == resolved_pid) | (Payment.rzp_payment_id == resolved_pid)
+        )
+    )
+    if not dup:
+        db.add(
+            Payment(
+                order_id=order.id,
+                provider=resolved_provider,
+                provider_payment_id=resolved_pid,
+                rzp_payment_id=resolved_pid if resolved_provider == "razorpay" else None,
+                amount=order.amount,
+                status="captured",
+            )
+        )
     svc.after_payment(db, order, db.get(Shop, order.shop_id).auto_print_max_pages)
     db.commit()
     return {"ok": True, "status": order.status}
@@ -146,9 +169,10 @@ def fake_pay(x_tracking_token: str = Header(...), db: Session = Depends(get_db))
     if config.PAYMENTS_MODE != "fake" or config.APP_ENV == "production":
         raise HTTPException(404)
     order = by_token(db, x_tracking_token, lock=True)
-    if order.status != "PENDING_PAYMENT" or not order.rzp_order_id:
+    if order.status != "PENDING_PAYMENT" or not (order.rzp_order_id or order.cf_order_id):
         raise HTTPException(409, "This order can't be paid")
-    db.add(Payment(order_id=order.id, rzp_payment_id=f"pay_fake_{uuid.uuid4().hex}", amount=order.amount, status="captured"))
+    pid = f"pay_fake_{uuid.uuid4().hex}"
+    db.add(Payment(order_id=order.id, provider="fake", provider_payment_id=pid, rzp_payment_id=pid, amount=order.amount, status="captured"))
     svc.after_payment(db, order, db.get(Shop, order.shop_id).auto_print_max_pages)
     db.commit()
     return {"ok": True}

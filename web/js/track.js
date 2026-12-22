@@ -1,4 +1,9 @@
-const token = location.hash.slice(1);
+let token = location.hash.slice(1);
+const cfOrderId = qs("cf_order_id");
+if (!token && cfOrderId) {
+  try { token = sessionStorage.getItem("cf_track_" + cfOrderId) || ""; } catch {}
+}
+
 const MSG = {
   PENDING_PAYMENT: "Waiting for payment.",
   NEEDS_APPROVAL: "Waiting for the shop to approve your order.",
@@ -11,7 +16,21 @@ const MSG = {
   CANCELLED: "This order was cancelled.",
   EXPIRED: "This order expired. Please upload again."
 };
+
+async function verifyIfReturning() {
+  if (!cfOrderId || !token) return;
+  try {
+    await API.verifyPay(token, { provider: "cashfree", order_id: cfOrderId });
+  } catch {}
+  try { sessionStorage.removeItem("cf_track_" + cfOrderId); } catch {}
+  history.replaceState(null, "", location.pathname + "#" + token);
+}
+
 async function refresh() {
+  if (!token) {
+    $("#box").textContent = "Order tracking token not found.";
+    return;
+  }
   try {
     const o = await API.track(token);
     $("#box").innerHTML = `${badge(o.status)}
@@ -20,4 +39,8 @@ async function refresh() {
       <div class="total"><span>${o.paid ? "Paid online" : "Pay at counter"}</span><b>${rupees(o.amount)}</b></div>`;
   } catch (e) { $("#box").textContent = e.message; }
 }
-refresh(); setInterval(refresh, 2000);
+
+verifyIfReturning().then(() => {
+  refresh();
+  setInterval(refresh, 2000);
+});

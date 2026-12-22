@@ -11,8 +11,8 @@
   <div class="admin-wrap">
     <div class="page-head split">
       <div>
-        <h1>Payments &amp; Razorpay setup</h1>
-        <p class="muted">Authorize your shop's Razorpay account so customers can pay via UPI, cards &amp; wallets directly to your bank.</p>
+        <h1>Payments setup</h1>
+        <p class="muted">Connect Cashfree (default) or Razorpay so customers can pay online via UPI, cards &amp; netbanking.</p>
       </div>
       <div class="page-head-actions">
         <span id="status"></span>
@@ -24,7 +24,7 @@
     <div class="dash-grid">
       <div class="card">
         <div class="media-banner contain">
-          <img src="../images/payments-upi.svg" alt="Direct Razorpay UPI settlements">
+          <img src="../images/payments-upi.svg" alt="Direct UPI &amp; card payments">
         </div>
 
         <div class="status-tile" id="pay-tile">
@@ -32,32 +32,133 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
           </div>
           <div>
-            <strong id="pay-title">Checking authorization status…</strong>
-            <span id="pay-sub">Loading your Razorpay connection details.</span>
+            <strong id="pay-title">Checking payment status…</strong>
+            <span id="pay-sub">Loading your payment gateway details.</span>
           </div>
         </div>
 
         <div class="meta-grid">
           <div class="meta-item">
-            <small>Authorization mode</small>
+            <small>Active gateway</small>
+            <span id="pay-provider">—</span>
+          </div>
+          <div class="meta-item">
+            <small>Mode</small>
             <span id="pay-mode">—</span>
           </div>
           <div class="meta-item">
-            <small>Razorpay account ID</small>
+            <small>Linked account / payout</small>
             <span id="pay-account" style="word-break:break-all">Not linked</span>
           </div>
           <div class="meta-item">
             <small>Connection state</small>
             <span id="pay-state">—</span>
           </div>
-          <div class="meta-item">
-            <small>Settlement flow</small>
-            <span>Direct to shop bank</span>
+        </div>
+
+        <div id="provider-switch" class="hide" style="margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <span class="small" style="font-weight:650">Checkout gateway for customer orders:</span>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="sm" id="use-cf">Use Cashfree</button>
+              <button type="button" class="sm ghost" id="use-rzp">Use Razorpay</button>
+            </div>
           </div>
         </div>
 
-        <button class="full" id="btn" style="margin-top:16px">Loading…</button>
-        <p class="muted small" id="btn-note" style="margin-top:10px"></p>
+        <!-- Cashfree Section -->
+        <div id="cf-section" class="hide" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <h3 style="margin:0">Cashfree Payments</h3>
+            <span id="cf-badge"></span>
+          </div>
+          <p class="muted small" id="cf-desc"></p>
+
+          <!-- Easy Split payout form -->
+          <form id="cf-easy-form" class="hide" style="margin-top:12px">
+            <label for="cf-payout-type">Settlement destination</label>
+            <select id="cf-payout-type">
+              <option value="upi">UPI ID (VPA)</option>
+              <option value="bank">Bank Account (NEFT/IMPS)</option>
+            </select>
+
+            <div class="grid-2">
+              <div>
+                <label for="cf-name">Account / Business name</label>
+                <input id="cf-name" type="text" required placeholder="Shop name">
+              </div>
+              <div>
+                <label for="cf-phone">Phone (10 digits)</label>
+                <input id="cf-phone" type="tel" required placeholder="9876543210">
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label for="cf-email">Email</label>
+                <input id="cf-email" type="email" required placeholder="shop@example.com">
+              </div>
+              <div>
+                <label for="cf-pan">PAN (optional)</label>
+                <input id="cf-pan" type="text" maxlength="10" placeholder="ABCDE1234F" style="text-transform:uppercase">
+              </div>
+            </div>
+
+            <div id="cf-upi-fields">
+              <label for="cf-upi-vpa">UPI ID (VPA)</label>
+              <input id="cf-upi-vpa" type="text" placeholder="yourshop@okaxis">
+            </div>
+
+            <div id="cf-bank-fields" class="hide">
+              <label for="cf-acc-holder">Account holder name</label>
+              <input id="cf-acc-holder" type="text" placeholder="As on bank account">
+              <div class="grid-2">
+                <div>
+                  <label for="cf-acc-num">Account number</label>
+                  <input id="cf-acc-num" type="text" inputmode="numeric" placeholder="123456789012">
+                </div>
+                <div>
+                  <label for="cf-ifsc">IFSC code</label>
+                  <input id="cf-ifsc" type="text" maxlength="11" placeholder="HDFC0001234" style="text-transform:uppercase">
+                </div>
+              </div>
+            </div>
+
+            <button class="full" type="submit" id="cf-easy-submit" style="margin-top:12px">Save payout details &amp; connect Cashfree</button>
+          </form>
+
+          <!-- Per-shop Cashfree API keys form -->
+          <form id="cf-keys-form" class="hide" style="margin-top:12px">
+            <label for="cf-client-id">Cashfree App ID (x-client-id)</label>
+            <input id="cf-client-id" type="text" required placeholder="TEST... or live App ID">
+            <label for="cf-client-secret">Cashfree Secret Key (x-client-secret)</label>
+            <input id="cf-client-secret" type="password" required placeholder="cfsk_...">
+            <button class="full" type="submit" id="cf-keys-submit" style="margin-top:12px">Verify &amp; connect Cashfree keys</button>
+          </form>
+
+          <!-- Partner Merchant ID form -->
+          <form id="cf-merchant-form" class="hide" style="margin-top:12px">
+            <label for="cf-merchant-id">Cashfree Merchant ID</label>
+            <input id="cf-merchant-id" type="text" required placeholder="Merchant ID from Cashfree">
+            <button class="full" type="submit" style="margin-top:12px">Link Cashfree Merchant</button>
+          </form>
+
+          <!-- One-click Cashfree connect (keys / partner_oauth / fake) -->
+          <button class="full hide" id="cf-btn" type="button" style="margin-top:12px">Connect Cashfree</button>
+          <button class="full danger hide" id="cf-disconnect" type="button" style="margin-top:10px">Disconnect Cashfree</button>
+          <p class="muted small" id="cf-note" style="margin-top:8px"></p>
+        </div>
+
+        <!-- Razorpay Section -->
+        <div id="rzp-section" class="hide" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <h3 style="margin:0">Razorpay</h3>
+            <span id="rzp-badge"></span>
+          </div>
+          <p class="muted small" id="rzp-desc"></p>
+          <button class="full" id="btn" type="button" style="margin-top:12px">Loading…</button>
+          <p class="muted small" id="btn-note" style="margin-top:8px"></p>
+        </div>
       </div>
 
       <div class="card">
@@ -70,9 +171,29 @@
           </h2>
         </div>
 
-        <p class="muted">Complete all setup steps so your shop can go live and accept automated Razorpay print orders.</p>
+        <p class="muted">Complete all setup steps so your shop can go live and accept automated print orders.</p>
 
         <ol class="step-list" id="setup-list" style="margin-top:14px"></ol>
+
+        <div id="cf-config-box" class="hide" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+          <h3 style="margin-bottom:6px">Cashfree webhook &amp; callback settings</h3>
+          <p class="muted small">Register this webhook URL in your Cashfree Merchant Dashboard (<code>PAYMENT_SUCCESS_WEBHOOK</code>, <code>REFUND_STATUS_WEBHOOK</code>).</p>
+
+          <label>Cashfree Webhook URL</label>
+          <div class="copy-row" style="margin-top:4px">
+            <code id="cf-webhook-uri">—</code>
+            <button type="button" class="ghost sm" data-copy="cf-webhook-uri">Copy</button>
+          </div>
+
+          <div id="cf-redirect-wrap" class="hide" style="margin-top:10px">
+            <label>Cashfree Partner OAuth Redirect URL</label>
+            <div class="copy-row" style="margin-top:4px">
+              <code id="cf-redirect-uri">—</code>
+              <button type="button" class="ghost sm" data-copy="cf-redirect-uri">Copy</button>
+            </div>
+          </div>
+          <p class="muted small" id="cf-webhook-state" style="margin-top:8px"></p>
+        </div>
 
         <div id="oauth-config-box" class="hide" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
           <h3 style="margin-bottom:6px">Razorpay Partner OAuth app settings</h3>
@@ -94,7 +215,7 @@
         </div>
 
         <ul class="check-list" style="margin-top:16px">
-          <li><span class="check-dot">✓</span><span><strong>Zero middleman holding:</strong> Customer payments settle straight to your authorized Razorpay account.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Direct payouts:</strong> Customer payments settle to your connected Cashfree / Razorpay account.</span></li>
           <li><span class="check-dot">✓</span><span><strong>Offline protection:</strong> Online pay pauses automatically if your Windows print agent is offline.</span></li>
           <li><span class="check-dot">✓</span><span><strong>1-click refunds:</strong> Issue instant refunds directly from the Orders tab when needed.</span></li>
         </ul>

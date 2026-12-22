@@ -1,4 +1,5 @@
-"""Shop owner free trial (10 free prints) and platform subscription billing."""
+"""Shop owner free trial (10 free prints) and platform subscription billing (Cashfree + Razorpay)."""
+import re
 import uuid
 from datetime import datetime, timedelta
 
@@ -9,9 +10,15 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..models import Order, Shop, ShopSubscription, now
-from .payments import _extract_error, verify_signature
+from .payments import (
+    _extract_error,
+    _find_successful_cf_payment,
+    cf_pg_base,
+    cf_request,
+    verify_signature,
+)
 
-API = "https://api.razorpay.com/v1"
+RZP_API = "https://api.razorpay.com/v1"
 
 PLANS = {
     "monthly": {
@@ -73,9 +80,31 @@ def apply_promo(plan_id: str, promo_code: str | None) -> tuple[int, str | None, 
     return plan["amount"] - discount, code, discount
 
 
-def subscription_payments_mode() -> str:
-    if config.PLATFORM_RZP_KEY_ID and config.PLATFORM_RZP_KEY_SECRET:
-        return "razorpay"
+def _cf_sub_ok() -> bool:
+    return bool(config.PLATFORM_CF_CLIENT_ID and config.PLATFORM_CF_CLIENT_SECRET)
+
+
+def _rzp_sub_ok() -> bool:
+    return bool(config.PLATFORM_RZP_KEY_ID and config.PLATFORM_RZP_KEY_SECRET)
+
+
+def available_subscription_providers() -> list[str]:
+    out = []
+    if config.PAYMENT_PROVIDER in ("cashfree", "both") and _cf_sub_ok():
+        out.append("cashfree")
+    if config.PAYMENT_PROVIDER in ("razorpay", "both") and _rzp_sub_ok():
+        out.append("razorpay")
+    return out
+
+
+def subscription_payments_mode(preferred_provider: str | None = None) -> str:
+    if config.PAYMENTS_MODE == "fake" and config.APP_ENV != "production":
+        return "fake"
+    avail = available_subscription_providers()
+    if preferred_provider and preferred_provider in avail:
+        return preferred_provider
+    if avail:
+        return avail[0]
     if config.APP_ENV != "production":
         return "fake"
     return "unconfigured"
@@ -119,28 +148,48 @@ def consume_trial_if_needed(db: Session, order: Order) -> None:
     if not shop:
         return
     if not has_active_subscription(shop):
-        shop.free_prints_used += 1
+        shop.free_prints_used = (shop.free_prints_used or 0) + 1
         order.trial_counted = True
 
 
-def _platform_request(method: str, path: str, payload: dict | None = None) -> dict:
-    if not (config.PLATFORM_RZP_KEY_ID and config.PLATFORM_RZP_KEY_SECRET):
+def _platform_rzp_request(method: str, path: str, payload: dict | None = None) -> dict:
+    if not _rzp_sub_ok():
         raise HTTPException(503, "Platform Razorpay credentials are not configured")
     kwargs = {"auth": (config.PLATFORM_RZP_KEY_ID, config.PLATFORM_RZP_KEY_SECRET)}
     if payload is not None:
         kwargs["json"] = payload
-    r = httpx.request(method, f"{API}{path}", timeout=20, **kwargs)
+    r = httpx.request(method, f"{RZP_API}{path}", timeout=20, **kwargs)
     if r.status_code >= 400:
         raise HTTPException(502, _extract_error(r) or "Razorpay request failed")
     return r.json()
 
 
-def create_checkout_order(db: Session, shop: Shop, plan_id: str, owner_phone: str, promo_code: str | None = None) -> dict:
+def _platform_cf_request(method: str, path: str, payload: dict | None = None) -> dict:
+    if not _cf_sub_ok():
+        raise HTTPException(503, "Platform Cashfree credentials are not configured")
+    return cf_request(
+        method,
+        path,
+        payload,
+        client_id=config.PLATFORM_CF_CLIENT_ID,
+        client_secret=config.PLATFORM_CF_CLIENT_SECRET,
+        base_url=cf_pg_base(),
+    )
+
+
+def create_checkout_order(
+    db: Session,
+    shop: Shop,
+    plan_id: str,
+    owner_phone: str,
+    promo_code: str | None = None,
+    preferred_provider: str | None = None,
+) -> dict:
     plan = get_plan(plan_id)
     final_amount, applied_code, discount = apply_promo(plan_id, promo_code)
-    mode = subscription_payments_mode()
+    mode = subscription_payments_mode(preferred_provider)
     if mode == "unconfigured":
-        raise HTTPException(503, "Platform Razorpay keys are not configured on the server")
+        raise HTTPException(503, "Platform payment keys are not configured on the server")
 
     sub = ShopSubscription(
         shop_id=shop.id,
@@ -148,6 +197,7 @@ def create_checkout_order(db: Session, shop: Shop, plan_id: str, owner_phone: st
         amount=final_amount,
         promo_code=applied_code,
         status="pending",
+        provider=mode,
     )
     db.add(sub)
     db.flush()
@@ -161,6 +211,7 @@ def create_checkout_order(db: Session, shop: Shop, plan_id: str, owner_phone: st
         db.commit()
         return {
             "mode": "fake",
+            "provider": "fake",
             "order_id": sub.rzp_order_id,
             "amount": sub.amount,
             "discount": discount,
@@ -172,6 +223,62 @@ def create_checkout_order(db: Session, shop: Shop, plan_id: str, owner_phone: st
             "description": desc,
         }
 
+    if mode == "cashfree":
+        clean_phone = re.sub(r"\D", "", owner_phone or "")[-10:]
+        if len(clean_phone) != 10:
+            clean_phone = config.CF_DEFAULT_CUSTOMER_PHONE
+        cf_order_id = f"sub_{sub.id.hex[:24]}"
+        order_meta = {
+            "return_url": config.absolute_url("admin/subscription.html") + "?cf_order_id={order_id}",
+        }
+        if config.BASE_URL.startswith("https://"):
+            order_meta["notify_url"] = config.absolute_url("webhooks/platform-cashfree")
+
+        data = _platform_cf_request(
+            "POST",
+            "/orders",
+            {
+                "order_id": cf_order_id,
+                "order_amount": round(sub.amount / 100, 2),
+                "order_currency": "INR",
+                "customer_details": {
+                    "customer_id": f"shop_{shop.id.hex[:20]}",
+                    "customer_phone": clean_phone,
+                    "customer_name": shop.name[:100],
+                },
+                "order_meta": order_meta,
+                "order_note": desc[:250],
+                "order_tags": {
+                    "kind": "shop_subscription",
+                    "subscription_id": str(sub.id),
+                    "shop_id": str(shop.id),
+                    "plan_id": plan_id,
+                },
+            },
+        )
+        session_id = data.get("payment_session_id")
+        if not session_id:
+            raise HTTPException(502, "Cashfree did not return a payment session ID")
+        sub.cf_order_id = data.get("order_id") or cf_order_id
+        sub.cf_payment_session_id = session_id
+        db.commit()
+        return {
+            "mode": "cashfree",
+            "provider": "cashfree",
+            "order_id": sub.cf_order_id,
+            "payment_session_id": sub.cf_payment_session_id,
+            "cf_env": config.CF_ENV,
+            "amount": sub.amount,
+            "discount": discount,
+            "promo_code": applied_code,
+            "subscription_id": str(sub.id),
+            "plan_id": plan_id,
+            "plan_name": plan["name"],
+            "shop_name": "ScantoAutoPrint Platform",
+            "description": desc,
+        }
+
+    # Razorpay subscription checkout
     notes = {
         "kind": "shop_subscription",
         "subscription_id": str(sub.id),
@@ -181,7 +288,7 @@ def create_checkout_order(db: Session, shop: Shop, plan_id: str, owner_phone: st
     if applied_code:
         notes["promo_code"] = applied_code
 
-    data = _platform_request(
+    data = _platform_rzp_request(
         "POST",
         "/orders",
         {
@@ -196,6 +303,7 @@ def create_checkout_order(db: Session, shop: Shop, plan_id: str, owner_phone: st
     db.commit()
     return {
         "mode": "razorpay",
+        "provider": "razorpay",
         "key": config.PLATFORM_RZP_KEY_ID,
         "order_id": sub.rzp_order_id,
         "amount": sub.amount,
@@ -210,7 +318,7 @@ def create_checkout_order(db: Session, shop: Shop, plan_id: str, owner_phone: st
     }
 
 
-def activate_subscription(db: Session, sub: ShopSubscription, payment_id: str) -> Shop:
+def activate_subscription(db: Session, sub: ShopSubscription, payment_id: str, provider: str | None = None) -> Shop:
     shop = db.scalar(select(Shop).where(Shop.id == sub.shop_id).with_for_update())
     if not shop:
         raise HTTPException(404, "Shop not found")
@@ -221,8 +329,13 @@ def activate_subscription(db: Session, sub: ShopSubscription, payment_id: str) -
     base = shop.subscription_expires_at if (shop.subscription_expires_at and shop.subscription_expires_at > current) else current
     ends_at = base + timedelta(days=plan["duration_days"])
 
+    resolved_provider = provider or sub.provider or "razorpay"
     sub.status = "active"
-    sub.rzp_payment_id = payment_id
+    sub.provider = resolved_provider
+    if resolved_provider == "cashfree":
+        sub.cf_payment_id = payment_id
+    else:
+        sub.rzp_payment_id = payment_id
     sub.starts_at = current
     sub.ends_at = ends_at
 
@@ -236,13 +349,35 @@ def activate_subscription(db: Session, sub: ShopSubscription, payment_id: str) -
 def verify_subscription_payment(
     db: Session,
     shop_id,
-    rzp_order_id: str,
-    rzp_payment_id: str,
-    rzp_signature: str,
+    *,
+    provider: str = "",
+    order_id: str = "",
+    payment_id: str = "",
+    signature: str = "",
 ) -> Shop:
+    if provider == "cashfree" or (order_id.startswith("sub_") and not payment_id):
+        sub = db.scalar(
+            select(ShopSubscription)
+            .where(ShopSubscription.cf_order_id == order_id, ShopSubscription.shop_id == shop_id)
+            .with_for_update()
+        )
+        if not sub:
+            raise HTTPException(404, "Subscription order not found")
+        if sub.status == "active":
+            return db.get(Shop, shop_id)
+        if not _cf_sub_ok():
+            raise HTTPException(400, "Cashfree subscription verification is not configured")
+        items = _platform_cf_request("GET", f"/orders/{order_id}/payments")
+        hit = _find_successful_cf_payment(items, sub.amount)
+        if not hit:
+            raise HTTPException(409, "Payment is not completed yet. Please wait a moment and refresh")
+        shop = activate_subscription(db, sub, str(hit["cf_payment_id"]), provider="cashfree")
+        db.commit()
+        return shop
+
     sub = db.scalar(
         select(ShopSubscription)
-        .where(ShopSubscription.rzp_order_id == rzp_order_id, ShopSubscription.shop_id == shop_id)
+        .where(ShopSubscription.rzp_order_id == order_id, ShopSubscription.shop_id == shop_id)
         .with_for_update()
     )
     if not sub:
@@ -250,23 +385,22 @@ def verify_subscription_payment(
     if sub.status == "active":
         return db.get(Shop, shop_id)
 
-    if subscription_payments_mode() != "razorpay":
+    if not _rzp_sub_ok():
         raise HTTPException(400, "Razorpay subscription verification is not active")
 
-    signed = f"{rzp_order_id}|{rzp_payment_id}".encode()
-    if not verify_signature(signed, rzp_signature, config.PLATFORM_RZP_KEY_SECRET):
+    signed = f"{order_id}|{payment_id}".encode()
+    if not verify_signature(signed, signature, config.PLATFORM_RZP_KEY_SECRET):
         raise HTTPException(400, "Invalid subscription payment signature")
 
-    # Confirm captured status directly from Razorpay using the platform owner's keys
-    payment = _platform_request("GET", f"/payments/{rzp_payment_id}")
+    payment = _platform_rzp_request("GET", f"/payments/{payment_id}")
     if (
-        payment.get("order_id") != rzp_order_id
+        payment.get("order_id") != order_id
         or payment.get("amount") != sub.amount
         or payment.get("currency") != "INR"
         or (payment.get("status") != "captured" and payment.get("captured") is not True)
     ):
         raise HTTPException(409, "Payment is not captured yet. Please wait a moment and refresh")
 
-    shop = activate_subscription(db, sub, rzp_payment_id)
+    shop = activate_subscription(db, sub, payment_id, provider="razorpay")
     db.commit()
     return shop

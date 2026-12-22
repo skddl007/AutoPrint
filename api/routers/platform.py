@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 
 from .. import config, security
 from ..db import get_db
-from ..models import Shop, ShopInvite, ShopSubscription, User, now
+from ..models import Shop, ShopInvite, ShopPaymentAccount, ShopSubscription, User, now
 from ..services import orders as svc
+from ..services import payments
 from ..services import subscriptions as sub_svc
 
 router = APIRouter(prefix="/platform", dependencies=[Depends(security.superadmin)])
@@ -95,6 +96,7 @@ def shop_detail(shop_id: uuid.UUID, db: Session = Depends(get_db)):
         "owner_set": db.scalar(select(User.id).where(User.shop_id == s.id, User.role == "owner")) is not None,
         "rates_set": s.rates_set,
         "payments": svc.payments_connected(db, s.id),
+        "payment_provider": payments.active_provider_for_shop(db.get(ShopPaymentAccount, s.id)),
         "agent_online": svc.agent_online(agent),
         "test_printed": bool(agent and agent.test_printed),
         **sub_svc.status_dict(s),
@@ -157,7 +159,9 @@ def list_subscriptions(db: Session = Depends(get_db)):
                 "plan_name": sub_svc.PLANS.get(r.plan_id, {}).get("name", r.plan_id),
                 "amount": r.amount,
                 "promo_code": r.promo_code,
-                "rzp_payment_id": r.rzp_payment_id,
+                "provider": r.provider,
+                "payment_id": r.cf_payment_id or r.rzp_payment_id,
+                "rzp_payment_id": r.cf_payment_id or r.rzp_payment_id,
                 "starts_at": r.starts_at.isoformat() if r.starts_at else None,
                 "ends_at": r.ends_at.isoformat() if r.ends_at else None,
                 "created_at": r.created_at.isoformat(),

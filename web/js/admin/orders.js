@@ -132,9 +132,9 @@ async function checkSetupStatus() {
       $("#setup-warn-link").href = "pricing.html";
       sw.classList.remove("hide");
     } else if (!s.payments) {
-      $("#setup-warn-title").textContent = "Razorpay authorization incomplete";
-      $("#setup-warn-sub").textContent = "Authorize your shop's Razorpay account so customers can pay online via UPI & cards.";
-      $("#setup-warn-link").textContent = "Authorize Razorpay";
+      $("#setup-warn-title").textContent = "Online payments not connected";
+      $("#setup-warn-sub").textContent = "Connect Cashfree or Razorpay so customers can pay online via UPI & cards.";
+      $("#setup-warn-link").textContent = "Setup payments";
       $("#setup-warn-link").href = "payments.html";
       sw.classList.remove("hide");
     } else {

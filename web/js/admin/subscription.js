@@ -3,6 +3,7 @@ adminNav("subscription");
 let busy = false;
 let latestSub = null;
 let yearlyPromo = null; // { code, discount, final_amount }
+let selectedProvider = null;
 
 function showBanner(kind, text) {
   const b = $("#banner");
@@ -66,7 +67,19 @@ function renderStatus(s) {
 
 function renderPlans(s) {
   const plans = s.plans || [];
-  const canPay = s.payments_mode === "razorpay" || s.payments_mode === "fake";
+  const canPay = ["cashfree", "razorpay", "fake"].includes(s.payments_mode);
+  const avail = s.available_providers || [];
+  if (!selectedProvider || !avail.includes(selectedProvider)) {
+    selectedProvider = avail[0] || null;
+  }
+
+  const providerPicker = avail.length > 1 ? `
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <span class="muted small" style="font-weight:600">Pay via:</span>
+      ${avail.map(p => `<button type="button" class="sm ${selectedProvider === p ? "" : "ghost"}" data-sub-prov="${esc(p)}">${p === "cashfree" ? "Cashfree (Recommended)" : "Razorpay"}</button>`).join("")}
+    </div>
+  ` : "";
+  $("#provider-picker").innerHTML = providerPicker;
 
   $("#plans").innerHTML = plans.map(p => {
     const featured = p.id === "yearly";
@@ -125,7 +138,7 @@ function renderHistory(history) {
       <td><strong>${esc(h.plan_name)}</strong>${h.promo_code ? ` <span class="badge good">${esc(h.promo_code)}</span>` : ""}</td>
       <td>${rupees(h.amount)}</td>
       <td>${fmtDate(h.ends_at)}</td>
-      <td><code>${esc(h.rzp_payment_id || "—")}</code></td>
+      <td><code>${esc(h.payment_id || h.rzp_payment_id || "—")}</code>${h.provider ? ` <span class="badge">${esc(h.provider)}</span>` : ""}</td>
     </tr>
   `).join("");
 }
@@ -136,6 +149,13 @@ async function refresh() {
   renderPlans(latestSub);
   renderHistory(latestSub.history);
 }
+
+$("#provider-picker").onclick = e => {
+  const provBtn = e.target.closest("button[data-sub-prov]");
+  if (!provBtn) return;
+  selectedProvider = provBtn.dataset.subProv;
+  renderPlans(latestSub);
+};
 
 $("#plans").onclick = async e => {
   if (e.target.id === "apply-promo") {
@@ -179,10 +199,12 @@ $("#plans").onclick = async e => {
   showBanner("", "");
   $("#banner").className = "msg-banner";
   try {
-    const order = await API.createSubscriptionOrder(planId, promoToUse);
+    const order = await API.createSubscriptionOrder(planId, promoToUse, selectedProvider);
     const res = await checkout(order, () => API.fakeSubscriptionPay(order.order_id));
-    if (order.mode === "razorpay" && res?.razorpay_payment_id) {
-      await API.verifySubscription(res);
+    if (order.mode === "cashfree") {
+      await API.verifySubscription({ provider: "cashfree", order_id: order.order_id });
+    } else if (order.mode === "razorpay" && res?.razorpay_payment_id) {
+      await API.verifySubscription({ provider: "razorpay", ...res });
     }
     yearlyPromo = null;
     showBanner("ok", `${order.plan_name} activated! Your shop can now accept customer PDFs and prints.`);
@@ -195,4 +217,16 @@ $("#plans").onclick = async e => {
   }
 };
 
-refresh().catch(err => showBanner("err", err.message));
+const returnCfOrderId = qs("cf_order_id");
+(async function init() {
+  if (returnCfOrderId) {
+    history.replaceState(null, "", location.pathname);
+    try {
+      await API.verifySubscription({ provider: "cashfree", order_id: returnCfOrderId });
+      showBanner("ok", "Subscription payment verified and plan activated!");
+    } catch (err) {
+      showBanner("err", err.message);
+    }
+  }
+  await refresh();
+})().catch(err => showBanner("err", err.message));

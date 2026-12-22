@@ -31,11 +31,18 @@ const API = {
   orders: () => http("GET", "/admin/orders"),
   orderAction: (i, a) => http("POST", `/admin/orders/${i}/${a}`),
   savePricing: p => http("PUT", "/admin/pricing", p),
-  disconnectPayments: () => http("DELETE", "/admin/payments"),
+  connectCashfree: body => http("POST", "/admin/payments/cashfree/connect", body),
+  selectProvider: provider => http("POST", "/admin/payments/provider", { provider }),
+  disconnectPayments: (provider = "") => http("DELETE", provider ? `/admin/payments?provider=${encodeURIComponent(provider)}` : "/admin/payments"),
   pairingCode: () => http("POST", "/admin/agents/pairing-code"),
   subscription: () => http("GET", "/admin/subscription"),
   checkSubscriptionPromo: (plan_id, promo_code) => http("POST", "/admin/subscription/promo", { plan_id, promo_code }),
-  createSubscriptionOrder: (plan_id, promo_code) => http("POST", "/admin/subscription/order", promo_code ? { plan_id, promo_code } : { plan_id }),
+  createSubscriptionOrder: (plan_id, promo_code, provider) => {
+    const body = { plan_id };
+    if (promo_code) body.promo_code = promo_code;
+    if (provider) body.provider = provider;
+    return http("POST", "/admin/subscription/order", body);
+  },
   verifySubscription: rzp => http("POST", "/admin/subscription/verify", rzp),
   fakeSubscriptionPay: order_id => http("POST", "/admin/subscription/fake-pay", { order_id }),
   register: d => http("POST", "/setup/register", d),
@@ -78,11 +85,29 @@ function adminNav(on) {
   </div></nav>`);
   $("#logout").onclick = async e => { e.preventDefault(); await API.logout(); location.href = "login.html"; };
 }
-// Opens Razorpay Checkout (or the fake one in development). Resolves when the customer finishes.
+// Opens Cashfree, Razorpay, or fake Checkout. Resolves when the customer finishes.
 async function checkout(c, onFake) {
   if (c.mode === "fake") {
     if (!confirm(`TEST MODE: simulate a successful payment of ${rupees(c.amount)}?`)) throw new Error("Payment cancelled");
     return onFake();
+  }
+  if (c.mode === "cashfree") {
+    if (!window.Cashfree) await new Promise((ok, no) => {
+      const s = document.createElement("script");
+      s.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+      s.onload = ok;
+      s.onerror = () => no(new Error("Could not load Cashfree Checkout. Check your connection"));
+      document.head.appendChild(s);
+    });
+    const cf = window.Cashfree({ mode: c.cf_env === "production" ? "production" : "sandbox" });
+    const result = await cf.checkout({
+      paymentSessionId: c.payment_session_id,
+      redirectTarget: "_modal"
+    });
+    if (result?.error) {
+      throw new Error(result.error.message || "Payment cancelled or failed");
+    }
+    return { provider: "cashfree", order_id: c.order_id, paymentDetails: result?.paymentDetails || null };
   }
   if (!window.Razorpay) await new Promise((ok, no) => {
     const s = document.createElement("script");

@@ -31,9 +31,15 @@ async function submit(method) {
     }
     const c = await API.pay(order.token, method);
     if (c.mode !== "cash") {
+      if (c.mode === "cashfree" && c.order_id) {
+        try { sessionStorage.setItem("cf_track_" + c.order_id, order.token); } catch {}
+      }
       const res = await checkout(c, () => API.fakePay(order.token));
-      if (c.mode === "razorpay" && res?.razorpay_payment_id) {
-        await API.verifyPay(order.token, res);
+      if (c.mode === "cashfree") {
+        const vr = await API.verifyPay(order.token, { provider: "cashfree", order_id: c.order_id });
+        if (!vr?.ok) throw new Error("Payment not completed yet. If you were debited, refresh the tracking page in a few seconds.");
+      } else if (c.mode === "razorpay" && res?.razorpay_payment_id) {
+        await API.verifyPay(order.token, { provider: "razorpay", ...res });
       }
     }
     location.href = "track.html#" + order.token;

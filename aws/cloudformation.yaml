@@ -123,6 +123,14 @@ Parameters:
     Default: ""
     Description: Initial platform superadmin password (8+ chars, used once if no superadmin exists).
 
+  PaymentProvider:
+    Type: String
+    Default: cashfree
+    AllowedValues:
+      - cashfree
+      - razorpay
+      - both
+
   PaymentsMode:
     Type: String
     Default: fake
@@ -130,6 +138,37 @@ Parameters:
       - fake
       - keys
       - oauth
+
+  CfEnv:
+    Type: String
+    Default: sandbox
+    AllowedValues:
+      - sandbox
+      - production
+
+  CfMode:
+    Type: String
+    Default: easy_split
+    AllowedValues:
+      - easy_split
+      - shop_keys
+      - keys
+      - partner_oauth
+      - partner_merchant
+
+  CfClientId:
+    Type: String
+    Default: ""
+
+  CfClientSecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+
+  CfWebhookSecret:
+    Type: String
+    NoEcho: true
+    Default: ""
 
   RzpKeyId:
     Type: String
@@ -178,6 +217,8 @@ Conditions:
   HasRzpKeySecret: !Not [!Equals [!Ref RzpKeySecret, ""]]
   HasRzpWebhookSecret: !Not [!Equals [!Ref RzpWebhookSecret, ""]]
   HasRzpClientSecret: !Not [!Equals [!Ref RzpClientSecret, ""]]
+  HasCfClientSecret: !Not [!Equals [!Ref CfClientSecret, ""]]
+  HasCfWebhookSecret: !Not [!Equals [!Ref CfWebhookSecret, ""]]
 
 Resources:
   # ---------------------------------------------------------------------------
@@ -467,6 +508,20 @@ Resources:
       Name: !Sub "${AppName}-${EnvironmentName}-rzp-client-secret"
       SecretString: !Ref RzpClientSecret
 
+  CfClientSecretObj:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasCfClientSecret
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-cf-client-secret"
+      SecretString: !Ref CfClientSecret
+
+  CfWebhookSecretObj:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasCfWebhookSecret
+    Properties:
+      Name: !Sub "${AppName}-${EnvironmentName}-cf-webhook-secret"
+      SecretString: !Ref CfWebhookSecret
+
   # ---------------------------------------------------------------------------
   # IAM Roles for Amazon ECS Express Mode
   # ---------------------------------------------------------------------------
@@ -584,8 +639,16 @@ Resources:
             Value: !Ref PrintFilesBucket
           - Name: S3_REGION
             Value: !Ref AWS::Region
+          - Name: PAYMENT_PROVIDER
+            Value: !Ref PaymentProvider
           - Name: PAYMENTS_MODE
             Value: !Ref PaymentsMode
+          - Name: CF_ENV
+            Value: !Ref CfEnv
+          - Name: CF_MODE
+            Value: !Ref CfMode
+          - Name: CF_CLIENT_ID
+            Value: !Ref CfClientId
           - Name: RZP_KEY_ID
             Value: !Ref RzpKeyId
           - Name: RZP_CLIENT_ID
@@ -622,6 +685,16 @@ Resources:
             - HasRzpClientSecret
             - Name: RZP_CLIENT_SECRET
               ValueFrom: !Ref RzpClientSecretObj
+            - !Ref AWS::NoValue
+          - !If
+            - HasCfClientSecret
+            - Name: CF_CLIENT_SECRET
+              ValueFrom: !Ref CfClientSecretObj
+            - !Ref AWS::NoValue
+          - !If
+            - HasCfWebhookSecret
+            - Name: CF_WEBHOOK_SECRET
+              ValueFrom: !Ref CfWebhookSecretObj
             - !Ref AWS::NoValue
 
 Outputs:

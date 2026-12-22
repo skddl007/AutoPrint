@@ -42,28 +42,50 @@
 
     <div class="card hide" id="s3">
       <div class="media-banner contain">
-        <img src="images/payments-upi.svg" alt="Direct Razorpay UPI payments">
+        <img src="images/payments-upi.svg" alt="Direct UPI &amp; card payments">
       </div>
-      <h2>Authorize Razorpay for online payments</h2>
-      <p class="muted">Connect your shop's Razorpay account so customer UPI &amp; card payments settle directly to your bank.</p>
+      <h2>Set up online payments</h2>
+      <p class="muted">Connect Cashfree (default) or Razorpay so customer UPI &amp; card payments settle to your shop.</p>
 
       <div class="status-tile" id="pay-tile" style="margin-top:14px">
         <div class="kpi-icon" id="pay-icon">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
         </div>
         <div>
-          <strong id="pay-title">Checking Razorpay status…</strong>
+          <strong id="pay-title">Checking payment status…</strong>
           <span id="pay-sub">Loading your payment setup details.</span>
         </div>
       </div>
 
       <div class="msg-banner" id="pay-msg" role="status"></div>
 
+      <form id="setup-cf-easy" class="hide" style="margin-top:12px">
+        <label for="setup-payout-type">Payout destination</label>
+        <select id="setup-payout-type">
+          <option value="upi">UPI ID (VPA)</option>
+          <option value="bank">Bank Account</option>
+        </select>
+        <label for="setup-email">Email</label>
+        <input id="setup-email" type="email" required placeholder="shop@example.com">
+        <div id="setup-upi-wrap">
+          <label for="setup-upi">UPI ID</label>
+          <input id="setup-upi" type="text" placeholder="yourshop@okaxis">
+        </div>
+        <div id="setup-bank-wrap" class="hide">
+          <label for="setup-acc">Bank account number</label>
+          <input id="setup-acc" type="text" inputmode="numeric" placeholder="123456789012">
+          <label for="setup-ifsc">IFSC code</label>
+          <input id="setup-ifsc" type="text" maxlength="11" placeholder="HDFC0001234" style="text-transform:uppercase">
+        </div>
+        <button class="full" type="submit" id="setup-cf-save" style="margin-top:12px">Save payout &amp; connect Cashfree</button>
+      </form>
+
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+        <button class="full hide" id="connect-cf" type="button">Connect Cashfree</button>
         <button class="full hide" id="connect-rzp" type="button">Authorize Razorpay account</button>
         <button class="full ghost" id="skip" type="button">Skip for now (cash only)</button>
       </div>
-      <p class="muted small" style="margin-top:12px">You can authorize or manage Razorpay any time from <strong>Payments</strong> in your dashboard.</p>
+      <p class="muted small" style="margin-top:12px">You can configure or switch between Cashfree and Razorpay anytime from <strong>Payments</strong> in your dashboard.</p>
     </div>
 
     <div class="card hide" id="s4">

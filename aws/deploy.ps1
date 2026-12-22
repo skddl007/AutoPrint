@@ -83,7 +83,13 @@ $AppEnv       = Get-Cfg "APP_ENV" "dev"
 $BaseUrl      = Get-Cfg "BASE_URL" ""
 $AdminPhone   = Get-Cfg "ADMIN_PHONE" ""
 $AdminPass    = Get-Cfg "ADMIN_PASSWORD" ""
+$PayProvider  = Get-Cfg "PAYMENT_PROVIDER" "cashfree"
 $PayMode      = Get-Cfg "PAYMENTS_MODE" "fake"
+$CfEnv        = Get-Cfg "CF_ENV" "sandbox"
+$CfMode       = Get-Cfg "CF_MODE" "easy_split"
+$CfClientId   = Get-Cfg "CF_CLIENT_ID" ""
+$CfClientSec  = Get-Cfg "CF_CLIENT_SECRET" ""
+$CfWhSec      = Get-Cfg "CF_WEBHOOK_SECRET" ""
 $RzpKeyId     = Get-Cfg "RZP_KEY_ID" ""
 $RzpKeySec    = Get-Cfg "RZP_KEY_SECRET" ""
 $RzpWhSec     = Get-Cfg "RZP_WEBHOOK_SECRET" ""
@@ -204,7 +210,13 @@ if (-not $StackExists) {
         "ParameterKey=SecretKey,ParameterValue=$SecretKey"
         "ParameterKey=AdminPhone,ParameterValue=$AdminPhone"
         "ParameterKey=AdminPassword,ParameterValue=$AdminPass"
+        "ParameterKey=PaymentProvider,ParameterValue=$PayProvider"
         "ParameterKey=PaymentsMode,ParameterValue=$PayMode"
+        "ParameterKey=CfEnv,ParameterValue=$CfEnv"
+        "ParameterKey=CfMode,ParameterValue=$CfMode"
+        "ParameterKey=CfClientId,ParameterValue=$CfClientId"
+        "ParameterKey=CfClientSecret,ParameterValue=$CfClientSec"
+        "ParameterKey=CfWebhookSecret,ParameterValue=$CfWhSec"
         "ParameterKey=RzpKeyId,ParameterValue=$RzpKeyId"
         "ParameterKey=RzpKeySecret,ParameterValue=$RzpKeySec"
         "ParameterKey=RzpWebhookSecret,ParameterValue=$RzpWhSec"
@@ -250,7 +262,13 @@ else {
         (ParamOrPrev "SecretKey" $SecretKey)
         (ParamOrPrev "AdminPhone" $AdminPhone)
         (ParamOrPrev "AdminPassword" $AdminPass)
+        "ParameterKey=PaymentProvider,ParameterValue=$PayProvider"
         "ParameterKey=PaymentsMode,ParameterValue=$PayMode"
+        "ParameterKey=CfEnv,ParameterValue=$CfEnv"
+        "ParameterKey=CfMode,ParameterValue=$CfMode"
+        (ParamOrPrev "CfClientId" $CfClientId)
+        (ParamOrPrev "CfClientSecret" $CfClientSec)
+        (ParamOrPrev "CfWebhookSecret" $CfWhSec)
         (ParamOrPrev "RzpKeyId" $RzpKeyId)
         (ParamOrPrev "RzpKeySecret" $RzpKeySec)
         (ParamOrPrev "RzpWebhookSecret" $RzpWhSec)
@@ -322,7 +340,13 @@ if (-not $BaseUrl -and $ServiceUrl) {
         "ParameterKey=SecretKey,UsePreviousValue=true"
         "ParameterKey=AdminPhone,UsePreviousValue=true"
         "ParameterKey=AdminPassword,UsePreviousValue=true"
+        "ParameterKey=PaymentProvider,UsePreviousValue=true"
         "ParameterKey=PaymentsMode,UsePreviousValue=true"
+        "ParameterKey=CfEnv,UsePreviousValue=true"
+        "ParameterKey=CfMode,UsePreviousValue=true"
+        "ParameterKey=CfClientId,UsePreviousValue=true"
+        "ParameterKey=CfClientSecret,UsePreviousValue=true"
+        "ParameterKey=CfWebhookSecret,UsePreviousValue=true"
         "ParameterKey=RzpKeyId,UsePreviousValue=true"
         "ParameterKey=RzpKeySecret,UsePreviousValue=true"
         "ParameterKey=RzpWebhookSecret,UsePreviousValue=true"

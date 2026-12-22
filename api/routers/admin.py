@@ -49,20 +49,60 @@ def status(user: User = Depends(security.shop_user), db: Session = Depends(get_d
     agent = svc.active_agent(db, s.id)
     acct = db.get(ShopPaymentAccount, s.id)
     connected = payments.is_real_account(acct)
-    return {"name": s.name, "slug": s.slug, "status": s.status, "bw_rate": s.bw_rate, "color_rate": s.color_rate,
-            "auto_print_max_pages": s.auto_print_max_pages, "rates_set": s.rates_set,
-            "payments": connected, "payments_mode": config.PAYMENTS_MODE,
-            "payments_configured": payments.mode_configured(),
-            "payments_status": "connected" if connected else (acct.status if acct and acct.status == "revoked" else "not_connected"),
-            "payments_account_id": acct.rzp_account_id if connected else None,
-            "payments_connected_at": acct.connected_at.isoformat() if connected and acct.connected_at else None,
-            "oauth_mode": config.RZP_OAUTH_MODE,
-            "oauth_redirect_uri": payments.redirect_uri(),
-            "webhook_url": payments.webhook_url(),
-            "webhook_configured": bool(config.RZP_WEBHOOK_SECRET),
-            "agent_online": svc.agent_online(agent), "printers": agent.printers if agent else {},
-            "test_printed": bool(agent and agent.test_printed),
-            **sub_svc.status_dict(s)}
+    cf_conn = payments.is_cashfree_connected(acct)
+    rzp_conn = payments.is_razorpay_connected(acct)
+    active_prov = payments.active_provider_for_shop(acct)
+    acct_label = None
+    if connected:
+        if active_prov == "cashfree":
+            acct_label = acct.cf_payout_summary or acct.cf_vendor_id or acct.cf_merchant_id or "Cashfree connected"
+        elif active_prov == "razorpay":
+            acct_label = acct.rzp_account_id
+        else:
+            acct_label = acct.cf_payout_summary or acct.rzp_account_id
+    return {
+        "name": s.name,
+        "slug": s.slug,
+        "status": s.status,
+        "owner_phone": user.phone,
+        "bw_rate": s.bw_rate,
+        "color_rate": s.color_rate,
+        "auto_print_max_pages": s.auto_print_max_pages,
+        "rates_set": s.rates_set,
+        "payments": connected,
+        "payments_mode": config.PAYMENTS_MODE,
+        "payment_provider": config.PAYMENT_PROVIDER,
+        "active_payment_provider": active_prov,
+        "payments_configured": payments.mode_configured(),
+        "payments_status": "connected" if connected else ("revoked" if acct and (acct.status == "revoked" or acct.cf_status == "revoked") else "not_connected"),
+        "payments_account_id": acct_label,
+        "payments_connected_at": (
+            acct.cf_connected_at.isoformat() if active_prov == "cashfree" and acct and acct.cf_connected_at
+            else (acct.connected_at.isoformat() if connected and acct and acct.connected_at else None)
+        ),
+        "cf_env": config.CF_ENV,
+        "cf_mode": config.CF_MODE,
+        "cf_connected": cf_conn,
+        "cf_status": "connected" if cf_conn else (acct.cf_status if acct and acct.cf_status == "revoked" else "not_connected"),
+        "cf_account_mode": acct.cf_mode if cf_conn and acct else None,
+        "cf_payout_summary": acct.cf_payout_summary if cf_conn and acct else None,
+        "cf_connected_at": acct.cf_connected_at.isoformat() if cf_conn and acct and acct.cf_connected_at else None,
+        "cf_configured": payments.cashfree_mode_configured(),
+        "cf_redirect_uri": payments.redirect_uri("cashfree"),
+        "cf_webhook_url": payments.webhook_url("cashfree"),
+        "cf_webhook_configured": bool(config.CF_WEBHOOK_SECRET or config.CF_MODE == "shop_keys"),
+        "rzp_connected": rzp_conn,
+        "rzp_configured": payments.razorpay_mode_configured(),
+        "rzp_account_id": acct.rzp_account_id if rzp_conn and acct else None,
+        "oauth_mode": config.RZP_OAUTH_MODE,
+        "oauth_redirect_uri": payments.redirect_uri("razorpay"),
+        "webhook_url": payments.webhook_url("razorpay"),
+        "webhook_configured": bool(config.RZP_WEBHOOK_SECRET),
+        "agent_online": svc.agent_online(agent),
+        "printers": agent.printers if agent else {},
+        "test_printed": bool(agent and agent.test_printed),
+        **sub_svc.status_dict(s),
+    }
 
 
 @router.get("/orders")
@@ -194,8 +234,9 @@ def pairing_code(user: User = Depends(security.owner), db: Session = Depends(get
     return {"code": code, "expires_at": row.expires_at.isoformat()}
 
 
-# ---- Razorpay connection -------------------------------------------------
+# ---- Cashfree & Razorpay connection --------------------------------------
 STATE_COOKIE = "rzp_state"
+CF_STATE_COOKIE = "cf_state"
 
 
 def _payment_redirect(target: str, **params) -> RedirectResponse:
@@ -205,15 +246,30 @@ def _payment_redirect(target: str, **params) -> RedirectResponse:
     url = f"{base}?{urlencode(clean)}" if clean else base
     resp = RedirectResponse(url, 303)
     resp.delete_cookie(STATE_COOKIE, path="/admin/payments")
+    resp.delete_cookie(CF_STATE_COOKIE, path="/admin/payments")
     return resp
 
 
 @router.get("/payments/connect")
-def payments_connect(next: str = "payments", user: User = Depends(security.owner), db: Session = Depends(get_db)):
+def payments_connect(next: str = "payments", provider: str = "", user: User = Depends(security.owner), db: Session = Depends(get_db)):
     target = "setup" if next == "setup" else "payments"
     if config.PAYMENTS_MODE != "oauth":
         payments.fake_connect(db, user.shop_id)
         return _payment_redirect(target, connected="1")
+    chosen = provider or ("cashfree" if config.PAYMENT_PROVIDER == "cashfree" else "razorpay")
+    if chosen == "cashfree":
+        if config.CF_MODE == "keys":
+            payments.cashfree_keys_connect(db, user.shop_id)
+            return _payment_redirect(target, connected="1")
+        if config.CF_MODE == "partner_oauth":
+            if not payments.cashfree_mode_configured():
+                return _payment_redirect(target, error="Cashfree Partner OAuth credentials are not configured on the server.")
+            state = security.new_token()
+            resp = RedirectResponse(payments.cashfree_authorize_url(state), 303)
+            resp.set_cookie(CF_STATE_COOKIE, security.encrypt(f"{state}|{user.shop_id}|{target}"), max_age=600, httponly=True,
+                            samesite="lax", secure=config.APP_ENV == "production", path="/admin/payments")
+            return resp
+        return _payment_redirect(target, error="Use the Cashfree form on Payments to enter your payout/API details.")
     if not payments.oauth_configured():
         return _payment_redirect(target, error="Razorpay OAuth app credentials (RZP_CLIENT_ID and RZP_CLIENT_SECRET) are not configured on the server.")
     state = security.new_token()
@@ -248,16 +304,103 @@ def payments_callback(request: Request, state: str = "", code: str = "", error: 
     return _payment_redirect(target, connected="1")
 
 
+@router.get("/payments/cashfree/callback")
+def cashfree_callback(request: Request, state: str = "", code: str = "", error: str = "",
+                      error_description: str = "", user: User = Depends(security.owner),
+                      db: Session = Depends(get_db)):
+    target = "payments"
+    try:
+        parts = security.decrypt(request.cookies.get(CF_STATE_COOKIE, "")).split("|")
+        saved, shop_id = parts[0], parts[1]
+        if len(parts) > 2 and parts[2] == "setup":
+            target = "setup"
+    except Exception:
+        return _payment_redirect(target, error="Cashfree connection session expired. Please try again.")
+    if not state or saved != state or shop_id != str(user.shop_id):
+        return _payment_redirect(target, error="Cashfree connection could not be verified. Please try again.")
+    if error:
+        return _payment_redirect(target, error=error_description or "Cashfree authorization was cancelled or denied.")
+    if not code:
+        return _payment_redirect(target, error="Cashfree did not return an authorization code.")
+    try:
+        payments.cashfree_oauth_connect(db, user.shop_id, code)
+    except HTTPException as exc:
+        return _payment_redirect(target, error=str(exc.detail))
+    return _payment_redirect(target, connected="1")
+
+
+class CashfreeConnectIn(BaseModel):
+    mode: str = ""  # easy_split | shop_keys | keys | partner_merchant
+    # Easy Split fields
+    payout_type: str = "upi"  # upi | bank
+    name: str = ""
+    email: str = ""
+    phone: str = ""
+    account_holder: str = ""
+    account_number: str = ""
+    ifsc: str = ""
+    upi_vpa: str = ""
+    pan: str = ""
+    # Shop Keys fields
+    client_id: str = ""
+    client_secret: str = ""
+    # Partner Merchant ID
+    merchant_id: str = ""
+
+
+@router.post("/payments/cashfree/connect")
+def cashfree_connect(body: CashfreeConnectIn, user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    if not payments.provider_enabled("cashfree"):
+        raise HTTPException(400, "Cashfree is not enabled on this server")
+    if config.PAYMENTS_MODE == "fake":
+        payments.fake_connect(db, user.shop_id)
+        return {"ok": True}
+    target_mode = (body.mode or config.CF_MODE).strip().lower()
+    if config.PAYMENTS_MODE == "keys" or target_mode == "keys":
+        payments.cashfree_keys_connect(db, user.shop_id)
+        return {"ok": True}
+    if target_mode == "shop_keys":
+        payments.cashfree_shop_keys_connect(db, user.shop_id, body.client_id, body.client_secret)
+        return {"ok": True}
+    if target_mode == "partner_merchant":
+        payments.cashfree_partner_merchant_connect(db, user.shop_id, body.merchant_id)
+        return {"ok": True}
+    if target_mode == "easy_split":
+        shop = db.get(Shop, user.shop_id)
+        payments.cashfree_easy_split_connect(
+            db,
+            user.shop_id,
+            name=body.name or (shop.name if shop else "Print Shop"),
+            email=body.email,
+            phone=body.phone or user.phone,
+            payout_type=body.payout_type,
+            account_holder=body.account_holder,
+            account_number=body.account_number,
+            ifsc=body.ifsc,
+            upi_vpa=body.upi_vpa,
+            pan=body.pan,
+        )
+        return {"ok": True}
+    raise HTTPException(400, "Unsupported Cashfree connection mode")
+
+
+class ProviderIn(BaseModel):
+    provider: str = Field(pattern="^(cashfree|razorpay)$")
+
+
+@router.post("/payments/provider")
+def select_payment_provider(body: ProviderIn, user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    payments.set_preferred_provider(db, user.shop_id, body.provider)
+    return {"ok": True, "provider": body.provider}
+
+
 @router.delete("/payments")
-def payments_disconnect(user: User = Depends(security.owner), db: Session = Depends(get_db)):
-    acct = db.get(ShopPaymentAccount, user.shop_id)
-    if acct:
-        acct.status = "revoked"
-        db.commit()
+def payments_disconnect(provider: str = "", user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    payments.disconnect_provider(db, user.shop_id, provider or None)
     return {"ok": True}
 
 
-# ---- Shop Owner Subscription (paid to platform owner's Razorpay) --------
+# ---- Shop Owner Subscription (paid to platform Cashfree / Razorpay) ------
 @router.get("/subscription")
 def subscription_status(user: User = Depends(security.shop_user), db: Session = Depends(get_db)):
     s = db.get(Shop, user.shop_id)
@@ -268,12 +411,17 @@ def subscription_status(user: User = Depends(security.shop_user), db: Session = 
         .limit(20)
     ).all()
     mode = sub_svc.subscription_payments_mode()
+    avail = sub_svc.available_subscription_providers()
     return {
         **sub_svc.status_dict(s),
         "plans": list(sub_svc.PLANS.values()),
         "payments_mode": mode,
-        "payments_configured": mode == "razorpay",
+        "payment_provider": config.PAYMENT_PROVIDER,
+        "available_providers": avail,
+        "cf_env": config.CF_ENV,
+        "payments_configured": mode in ("cashfree", "razorpay"),
         "platform_webhook_url": config.absolute_url("webhooks/platform-razorpay"),
+        "platform_cf_webhook_url": config.absolute_url("webhooks/platform-cashfree"),
         "history": [
             {
                 "id": str(h.id),
@@ -282,7 +430,9 @@ def subscription_status(user: User = Depends(security.shop_user), db: Session = 
                 "amount": h.amount,
                 "promo_code": h.promo_code,
                 "status": h.status,
-                "rzp_payment_id": h.rzp_payment_id,
+                "provider": h.provider,
+                "payment_id": h.cf_payment_id or h.rzp_payment_id,
+                "rzp_payment_id": h.cf_payment_id or h.rzp_payment_id,
                 "starts_at": h.starts_at.isoformat() if h.starts_at else None,
                 "ends_at": h.ends_at.isoformat() if h.ends_at else None,
                 "created_at": h.created_at.isoformat(),
@@ -295,6 +445,7 @@ def subscription_status(user: User = Depends(security.shop_user), db: Session = 
 class SubOrderIn(BaseModel):
     plan_id: str = Field(pattern="^(monthly|six_month|yearly)$")
     promo_code: str | None = Field(default=None, max_length=40)
+    provider: str | None = Field(default=None, pattern="^(cashfree|razorpay)$")
 
 
 @router.post("/subscription/promo")
@@ -314,12 +465,14 @@ def validate_subscription_promo(body: SubOrderIn, user: User = Depends(security.
 @router.post("/subscription/order")
 def create_subscription_order(body: SubOrderIn, user: User = Depends(security.owner), db: Session = Depends(get_db)):
     s = db.get(Shop, user.shop_id)
-    return sub_svc.create_checkout_order(db, s, body.plan_id, user.phone, body.promo_code)
+    return sub_svc.create_checkout_order(db, s, body.plan_id, user.phone, body.promo_code, body.provider)
 
 
 class SubVerifyIn(BaseModel):
-    razorpay_order_id: str
-    razorpay_payment_id: str
+    provider: str = ""
+    order_id: str = ""
+    razorpay_order_id: str = ""
+    razorpay_payment_id: str = ""
     razorpay_signature: str = ""
 
 
@@ -328,9 +481,10 @@ def verify_subscription_payment(body: SubVerifyIn, user: User = Depends(security
     s = sub_svc.verify_subscription_payment(
         db,
         user.shop_id,
-        body.razorpay_order_id,
-        body.razorpay_payment_id,
-        body.razorpay_signature,
+        provider=body.provider,
+        order_id=body.order_id or body.razorpay_order_id,
+        payment_id=body.razorpay_payment_id,
+        signature=body.razorpay_signature,
     )
     return {"ok": True, **sub_svc.status_dict(s)}
 
@@ -350,7 +504,7 @@ def fake_subscription_pay(body: SubFakeIn, user: User = Depends(security.owner),
     )
     if not sub or sub.status == "active":
         raise HTTPException(409, "This subscription order can't be paid")
-    s = sub_svc.activate_subscription(db, sub, f"pay_sub_fake_{uuid.uuid4().hex[:16]}")
+    s = sub_svc.activate_subscription(db, sub, f"pay_sub_fake_{uuid.uuid4().hex[:16]}", provider="fake")
     db.commit()
     return {"ok": True, **sub_svc.status_dict(s)}
 

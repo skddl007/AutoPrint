@@ -36,7 +36,13 @@ APP_ENV_VAL="${APP_ENV:-dev}"
 BASE_URL_VAL="${BASE_URL:-}"
 ADMIN_PHONE_VAL="${ADMIN_PHONE:-}"
 ADMIN_PASS_VAL="${ADMIN_PASSWORD:-}"
+PAY_PROVIDER="${PAYMENT_PROVIDER:-cashfree}"
 PAY_MODE="${PAYMENTS_MODE:-fake}"
+CF_ENV_VAL="${CF_ENV:-sandbox}"
+CF_MODE_VAL="${CF_MODE:-easy_split}"
+CF_CLIENT_ID_VAL="${CF_CLIENT_ID:-}"
+CF_CLIENT_SEC_VAL="${CF_CLIENT_SECRET:-}"
+CF_WH_SEC_VAL="${CF_WEBHOOK_SECRET:-}"
 RZP_KEY_ID_VAL="${RZP_KEY_ID:-}"
 RZP_KEY_SEC_VAL="${RZP_KEY_SECRET:-}"
 RZP_WH_SEC_VAL="${RZP_WEBHOOK_SECRET:-}"
@@ -110,7 +116,13 @@ if ! aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$RE
       "ParameterKey=SecretKey,ParameterValue=$SECRET_KEY_VAL" \
       "ParameterKey=AdminPhone,ParameterValue=$ADMIN_PHONE_VAL" \
       "ParameterKey=AdminPassword,ParameterValue=$ADMIN_PASS_VAL" \
+      "ParameterKey=PaymentProvider,ParameterValue=$PAY_PROVIDER" \
       "ParameterKey=PaymentsMode,ParameterValue=$PAY_MODE" \
+      "ParameterKey=CfEnv,ParameterValue=$CF_ENV_VAL" \
+      "ParameterKey=CfMode,ParameterValue=$CF_MODE_VAL" \
+      "ParameterKey=CfClientId,ParameterValue=$CF_CLIENT_ID_VAL" \
+      "ParameterKey=CfClientSecret,ParameterValue=$CF_CLIENT_SEC_VAL" \
+      "ParameterKey=CfWebhookSecret,ParameterValue=$CF_WH_SEC_VAL" \
       "ParameterKey=RzpKeyId,ParameterValue=$RZP_KEY_ID_VAL" \
       "ParameterKey=RzpKeySecret,ParameterValue=$RZP_KEY_SEC_VAL" \
       "ParameterKey=RzpWebhookSecret,ParameterValue=$RZP_WH_SEC_VAL" \
@@ -145,7 +157,13 @@ else
       "$(param_or_prev SecretKey "$SECRET_KEY_VAL")" \
       "$(param_or_prev AdminPhone "$ADMIN_PHONE_VAL")" \
       "$(param_or_prev AdminPassword "$ADMIN_PASS_VAL")" \
+      "ParameterKey=PaymentProvider,ParameterValue=$PAY_PROVIDER" \
       "ParameterKey=PaymentsMode,ParameterValue=$PAY_MODE" \
+      "ParameterKey=CfEnv,ParameterValue=$CF_ENV_VAL" \
+      "ParameterKey=CfMode,ParameterValue=$CF_MODE_VAL" \
+      "$(param_or_prev CfClientId "$CF_CLIENT_ID_VAL")" \
+      "$(param_or_prev CfClientSecret "$CF_CLIENT_SEC_VAL")" \
+      "$(param_or_prev CfWebhookSecret "$CF_WH_SEC_VAL")" \
       "$(param_or_prev RzpKeyId "$RZP_KEY_ID_VAL")" \
       "$(param_or_prev RzpKeySecret "$RZP_KEY_SEC_VAL")" \
       "$(param_or_prev RzpWebhookSecret "$RZP_WH_SEC_VAL")" \
@@ -200,7 +218,13 @@ if [[ -z "$BASE_URL_VAL" && -n "$SERVICE_URL" ]]; then
       "ParameterKey=SecretKey,UsePreviousValue=true" \
       "ParameterKey=AdminPhone,UsePreviousValue=true" \
       "ParameterKey=AdminPassword,UsePreviousValue=true" \
+      "ParameterKey=PaymentProvider,UsePreviousValue=true" \
       "ParameterKey=PaymentsMode,UsePreviousValue=true" \
+      "ParameterKey=CfEnv,UsePreviousValue=true" \
+      "ParameterKey=CfMode,UsePreviousValue=true" \
+      "ParameterKey=CfClientId,UsePreviousValue=true" \
+      "ParameterKey=CfClientSecret,UsePreviousValue=true" \
+      "ParameterKey=CfWebhookSecret,UsePreviousValue=true" \
       "ParameterKey=RzpKeyId,UsePreviousValue=true" \
       "ParameterKey=RzpKeySecret,UsePreviousValue=true" \
       "ParameterKey=RzpWebhookSecret,UsePreviousValue=true" \

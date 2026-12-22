@@ -15,7 +15,7 @@ function render(s) {
   if (!$("#qr img")) { const img = new Image(); img.src = `/platform/shops/${id}/qr`; img.width = 200; img.alt = "Shop QR code"; $("#qr").appendChild(img); }
   showLink();
   const checks = [["Owner set a password", s.owner_set], ["Rates set", s.rates_set],
-    ["Razorpay connected (optional)", s.payments], ["Print agent online", s.agent_online], ["Test page printed", s.test_printed]];
+    ["Online payments connected (optional)", s.payments], ["Print agent online", s.agent_online], ["Test page printed", s.test_printed]];
   $("#checks").innerHTML = checks.map(([t, ok]) => `<li>${ok ? "✅" : "⬜"} ${t}</li>`).join("");
 
   if (s.subscription_active) {

@@ -45,20 +45,45 @@ S3_ACCESS_KEY = env("S3_ACCESS_KEY", "")
 S3_SECRET_KEY = env("S3_SECRET_KEY", "")
 S3_REGION = env("S3_REGION") or env("AWS_REGION") or "auto"
 
-# fake  = no Razorpay, a simulated payment (local development only)
-# keys  = one Razorpay TEST account for all shops (Phase 6 testing)
-# oauth = each shop connects its own Razorpay account (production)
-PAYMENTS_MODE = env("PAYMENTS_MODE", "fake")
-RZP_KEY_ID = env("RZP_KEY_ID", "")
-RZP_KEY_SECRET = env("RZP_KEY_SECRET", "")
-RZP_WEBHOOK_SECRET = env("RZP_WEBHOOK_SECRET", "")
-RZP_CLIENT_ID = env("RZP_CLIENT_ID", "")
-RZP_CLIENT_SECRET = env("RZP_CLIENT_SECRET", "")
-RZP_OAUTH_MODE = env("RZP_OAUTH_MODE", "live")
+# Payment providers:
+# PAYMENT_PROVIDER = cashfree | razorpay | both  (default: cashfree)
+# PAYMENTS_MODE    = fake | keys | oauth
+#   fake  = simulated payment (local/dev testing)
+#   keys  = single platform keys for all shops
+#   oauth = per-shop connected account (Cashfree Easy Split / Shop Keys / Partner OAuth, or Razorpay OAuth)
+PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", "cashfree").strip().lower()
+PAYMENTS_MODE = env("PAYMENTS_MODE", "fake").strip().lower()
+
+# Cashfree settings
+CF_ENV = env("CF_ENV", "production" if APP_ENV == "production" else "sandbox").strip().lower()
+CF_MODE = env("CF_MODE", "easy_split").strip().lower()  # easy_split | shop_keys | keys | partner_oauth | partner_merchant
+CF_API_VERSION = env("CF_API_VERSION", "2025-01-01").strip()
+CF_CLIENT_ID = env("CF_CLIENT_ID", "").strip()
+CF_CLIENT_SECRET = env("CF_CLIENT_SECRET", "").strip()
+CF_WEBHOOK_SECRET = env("CF_WEBHOOK_SECRET", "").strip() or CF_CLIENT_SECRET
+CF_PARTNER_API_KEY = env("CF_PARTNER_API_KEY", "").strip()
+CF_PARTNER_CLIENT_ID = env("CF_PARTNER_CLIENT_ID", "").strip()
+CF_PARTNER_CLIENT_SECRET = env("CF_PARTNER_CLIENT_SECRET", "").strip()
+CF_PARTNER_OAUTH_API_VERSION = env("CF_PARTNER_OAUTH_API_VERSION", "2023-01-01").strip()
+CF_PLATFORM_FEE_PCT = float(env("CF_PLATFORM_FEE_PCT", "0") or "0")
+CF_DEFAULT_CUSTOMER_PHONE = env("CF_DEFAULT_CUSTOMER_PHONE", "9999999999").strip()
+
+# Platform owner's Cashfree account for shop owner subscription payments
+PLATFORM_CF_CLIENT_ID = env("PLATFORM_CF_CLIENT_ID", "").strip() or CF_CLIENT_ID
+PLATFORM_CF_CLIENT_SECRET = env("PLATFORM_CF_CLIENT_SECRET", "").strip() or CF_CLIENT_SECRET
+PLATFORM_CF_WEBHOOK_SECRET = env("PLATFORM_CF_WEBHOOK_SECRET", "").strip() or env("CF_WEBHOOK_SECRET", "").strip() or PLATFORM_CF_CLIENT_SECRET
+
+# Razorpay settings
+RZP_KEY_ID = env("RZP_KEY_ID", "").strip()
+RZP_KEY_SECRET = env("RZP_KEY_SECRET", "").strip()
+RZP_WEBHOOK_SECRET = env("RZP_WEBHOOK_SECRET", "").strip()
+RZP_CLIENT_ID = env("RZP_CLIENT_ID", "").strip()
+RZP_CLIENT_SECRET = env("RZP_CLIENT_SECRET", "").strip()
+RZP_OAUTH_MODE = env("RZP_OAUTH_MODE", "live").strip()
 # Platform owner's Razorpay account for shop owner subscription payments
-PLATFORM_RZP_KEY_ID = env("PLATFORM_RZP_KEY_ID", "") or RZP_KEY_ID
-PLATFORM_RZP_KEY_SECRET = env("PLATFORM_RZP_KEY_SECRET", "") or RZP_KEY_SECRET
-PLATFORM_RZP_WEBHOOK_SECRET = env("PLATFORM_RZP_WEBHOOK_SECRET", "") or RZP_WEBHOOK_SECRET
+PLATFORM_RZP_KEY_ID = env("PLATFORM_RZP_KEY_ID", "").strip() or RZP_KEY_ID
+PLATFORM_RZP_KEY_SECRET = env("PLATFORM_RZP_KEY_SECRET", "").strip() or RZP_KEY_SECRET
+PLATFORM_RZP_WEBHOOK_SECRET = env("PLATFORM_RZP_WEBHOOK_SECRET", "").strip() or RZP_WEBHOOK_SECRET
 FILE_TTL_MIN = int(env("FILE_TTL_MIN", "30"))
 CLEANUP_EVERY_SEC = int(env("CLEANUP_EVERY_SEC", "300"))
 STUCK_PRINT_MIN = 5
@@ -71,25 +96,69 @@ def absolute_url(path: str) -> str:
     return f"{BASE_URL}/{path.lstrip('/')}"
 
 
+def _cashfree_orders_configured() -> bool:
+    if CF_MODE in ("keys", "easy_split"):
+        return bool(CF_CLIENT_ID and CF_CLIENT_SECRET)
+    if CF_MODE == "partner_oauth":
+        return bool(CF_PARTNER_API_KEY and CF_PARTNER_CLIENT_ID and CF_PARTNER_CLIENT_SECRET)
+    if CF_MODE == "partner_merchant":
+        return bool(CF_PARTNER_API_KEY)
+    if CF_MODE == "shop_keys":
+        return True
+    return False
+
+
+def _razorpay_orders_configured() -> bool:
+    if PAYMENTS_MODE == "oauth":
+        return bool(RZP_WEBHOOK_SECRET and RZP_CLIENT_ID and RZP_CLIENT_SECRET)
+    if PAYMENTS_MODE == "keys":
+        return bool(RZP_KEY_ID and RZP_KEY_SECRET)
+    return True
+
+
 def check():
+    if PAYMENT_PROVIDER not in ("cashfree", "razorpay", "both"):
+        raise RuntimeError("PAYMENT_PROVIDER must be cashfree, razorpay, or both")
+    if CF_ENV not in ("sandbox", "production"):
+        raise RuntimeError("CF_ENV must be sandbox or production")
+    if CF_MODE not in ("easy_split", "shop_keys", "keys", "partner_oauth", "partner_merchant"):
+        raise RuntimeError("CF_MODE must be easy_split, shop_keys, keys, partner_oauth, or partner_merchant")
     if APP_ENV != "production":
         return
     problems = []
     if SECRET_KEY == "dev-only-change-me" or len(SECRET_KEY) < 32:
         problems.append("SECRET_KEY must be a random value of 32+ characters")
-    if PAYMENTS_MODE != "oauth":
-        problems.append("PAYMENTS_MODE must be oauth in production")
+    if PAYMENTS_MODE == "fake":
+        problems.append("PAYMENTS_MODE cannot be fake in production")
+    if PAYMENT_PROVIDER == "razorpay" and PAYMENTS_MODE != "oauth":
+        problems.append("PAYMENTS_MODE must be oauth in production when PAYMENT_PROVIDER=razorpay")
     if not BASE_URL.startswith("https://"):
         problems.append("BASE_URL must be https://")
-    if not (RZP_WEBHOOK_SECRET and RZP_CLIENT_ID and RZP_CLIENT_SECRET):
-        problems.append("Razorpay OAuth credentials and webhook secret are required")
-    if not (PLATFORM_RZP_KEY_ID and PLATFORM_RZP_KEY_SECRET):
-        problems.append("Razorpay API keys (RZP_KEY_ID and RZP_KEY_SECRET) are required for shop subscriptions")
+
+    cf_sub_ok = bool(PLATFORM_CF_CLIENT_ID and PLATFORM_CF_CLIENT_SECRET)
+    rzp_sub_ok = bool(PLATFORM_RZP_KEY_ID and PLATFORM_RZP_KEY_SECRET)
+
+    if PAYMENT_PROVIDER == "cashfree":
+        if not _cashfree_orders_configured():
+            problems.append("Cashfree credentials are required for CF_MODE=" + CF_MODE)
+        if not cf_sub_ok:
+            problems.append("Cashfree API keys (CF_CLIENT_ID and CF_CLIENT_SECRET) are required for shop subscriptions")
+    elif PAYMENT_PROVIDER == "razorpay":
+        if not _razorpay_orders_configured():
+            problems.append("Razorpay OAuth credentials and webhook secret are required")
+        if not rzp_sub_ok:
+            problems.append("Razorpay API keys (RZP_KEY_ID and RZP_KEY_SECRET) are required for shop subscriptions")
+    else:  # both
+        if not (_cashfree_orders_configured() or _razorpay_orders_configured()):
+            problems.append("Configure at least one payment provider (Cashfree or Razorpay) for orders")
+        if not (cf_sub_ok or rzp_sub_ok):
+            problems.append("Configure Cashfree or Razorpay keys for shop subscriptions")
+
     if STORAGE == "s3" and not S3_BUCKET:
         problems.append("S3_BUCKET is required when STORAGE=s3")
     if problems:
         raise RuntimeError("Refusing to start in production:\n- " + "\n- ".join(problems))
 
 
-if PAYMENTS_MODE == "keys" and RZP_KEY_ID and not RZP_KEY_ID.startswith("rzp_test_"):
+if PAYMENTS_MODE == "keys" and PAYMENT_PROVIDER == "razorpay" and RZP_KEY_ID and not RZP_KEY_ID.startswith("rzp_test_"):
     raise RuntimeError("PAYMENTS_MODE=keys only accepts rzp_test_ keys")
