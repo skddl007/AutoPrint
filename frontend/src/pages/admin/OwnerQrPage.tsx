@@ -8,6 +8,8 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { STUDIO_EASE } from "@/components/ui/MotionPrimitives";
 
+const WEBSITE_URL = "https://scantoautoprint.shop";
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -158,6 +160,10 @@ async function buildPosterBlob(shopName: string, qrImg: HTMLImageElement, shopUr
     metaY += 32;
   }
   ctx.fillText("Supports PDF, JPG & PNG · Pay via UPI or Cash", W / 2, metaY);
+  metaY += 34;
+  ctx.font = `600 18px ${font}`;
+  ctx.fillStyle = "#1d4ed8";
+  ctx.fillText(`Website: ${WEBSITE_URL}`, W / 2, metaY, W - 120);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Export failed"))), "image/png");
@@ -284,6 +290,17 @@ export function OwnerQrPage() {
 
           {shopUrl && <p className="mt-4 break-all font-mono text-xs text-zinc-500">{shopUrl}</p>}
           <p className="mt-1.5 text-xs text-zinc-500">Supports PDF, JPG &amp; PNG · Pay via UPI or Cash</p>
+          <p className="mt-2 text-xs text-zinc-600">
+            Website:{" "}
+            <a
+              href={WEBSITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono font-semibold text-brand-700 hover:underline"
+            >
+              {WEBSITE_URL}
+            </a>
+          </p>
 
           <div className="noprint mt-6 grid w-full max-w-sm grid-cols-2 gap-3">
             <Button variant="outline" onClick={handleDownloadPoster} disabled={downloading || !shop}>
