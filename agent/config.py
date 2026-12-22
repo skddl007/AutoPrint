@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 # Change this to your domain before building the .exe
-DEFAULT_SERVER = "https://scantoautoprint.shop/"
+DEFAULT_SERVER = "https://api.scantoautoprint.shop/"
 SERVER = os.environ.get("PRINT_SERVER", DEFAULT_SERVER).rstrip("/")
 FAKE = os.environ.get("PRINT_AGENT_FAKE") == "1"  # for testing without a printer
 
