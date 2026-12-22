@@ -277,6 +277,58 @@
     runAutoPlay();
   }
 
+  // Hero Demo Video controls (muted autoplay + 1-click unmute from start)
+  const heroVideo = document.getElementById("hero-demo-video");
+  const soundBtn = document.getElementById("hero-sound-btn");
+  const playBtn = document.getElementById("hero-play-btn");
+  if (heroVideo && soundBtn && playBtn) {
+    const soundLabel = soundBtn.querySelector(".hero-vid-label");
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function syncVideoControls() {
+      const unmuted = !heroVideo.muted;
+      soundBtn.classList.toggle("is-unmuted", unmuted);
+      soundBtn.setAttribute("aria-pressed", String(unmuted));
+      soundBtn.setAttribute("aria-label", unmuted ? "Mute demo video" : "Unmute demo video");
+      if (soundLabel) soundLabel.textContent = unmuted ? "Sound on" : "Sound";
+
+      const paused = heroVideo.paused;
+      playBtn.classList.toggle("is-paused", paused);
+      playBtn.setAttribute("aria-pressed", String(paused));
+      playBtn.setAttribute("aria-label", paused ? "Play demo video" : "Pause demo video");
+    }
+
+    if (reducedMotion) {
+      heroVideo.removeAttribute("autoplay");
+      heroVideo.pause();
+    }
+
+    soundBtn.addEventListener("click", () => {
+      if (heroVideo.muted) {
+        heroVideo.currentTime = 0;
+        heroVideo.muted = false;
+        heroVideo.play().catch(() => {});
+      } else {
+        heroVideo.muted = true;
+      }
+      syncVideoControls();
+    });
+
+    playBtn.addEventListener("click", () => {
+      if (heroVideo.paused) {
+        heroVideo.play().catch(() => {});
+      } else {
+        heroVideo.pause();
+      }
+      syncVideoControls();
+    });
+
+    heroVideo.addEventListener("play", syncVideoControls);
+    heroVideo.addEventListener("pause", syncVideoControls);
+    heroVideo.addEventListener("volumechange", syncVideoControls);
+    syncVideoControls();
+  }
+
   // Floating WhatsApp Help Button
   if (!document.getElementById("wa-float") && !/^\/platform\//.test(location.pathname)) {
     const a = document.createElement("a");
