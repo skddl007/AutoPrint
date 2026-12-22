@@ -240,6 +240,12 @@ if (-not $StackExists) {
     if ($LASTEXITCODE -ne 0) { throw "CloudFormation stack creation failed. Check AWS CloudFormation console events." }
 }
 else {
+    $CurrentStatus = (& $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].StackStatus" --output text)
+    if ($CurrentStatus -match "IN_PROGRESS$") {
+        Write-Host "==> Stack '$StackName' is currently $CurrentStatus; waiting for it to finish..." -ForegroundColor Yellow
+        & $AwsCmd cloudformation wait stack-update-complete --stack-name $StackName --region $Region
+        if ($LASTEXITCODE -ne 0) { throw "Previous CloudFormation stack update failed." }
+    }
     Write-Host "==> Updating CloudFormation stack '$StackName' (preserving existing DBPassword/SecretKey unless specified)..." -ForegroundColor Cyan
     $ExistingKeysRaw = & $AwsCmd cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Parameters[].ParameterKey" --output text
     $ExistingKeys = @()
