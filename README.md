@@ -2,7 +2,7 @@
 
 Customer scans a shop's QR, uploads a file, pays, and it prints on the shop's printer.
 
-- `web/` HTML + CSS + vanilla JS (served by FastAPI, no build step)
+- `frontend/` React + TypeScript + Vite + Tailwind CSS + Motion (built into `frontend/dist/` and served by FastAPI)
 - `api/` FastAPI + PostgreSQL
 - `agent/` Windows print agent
 

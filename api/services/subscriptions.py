@@ -229,7 +229,7 @@ def create_checkout_order(
             clean_phone = config.CF_DEFAULT_CUSTOMER_PHONE
         cf_order_id = f"sub_{sub.id.hex[:24]}"
         order_meta = {
-            "return_url": config.absolute_url("admin/subscription.html") + "?cf_order_id={order_id}",
+            "return_url": config.frontend_url("admin/subscription.html") + "?cf_order_id={order_id}",
         }
         if config.BASE_URL.startswith("https://"):
             order_meta["notify_url"] = config.absolute_url("webhooks/platform-cashfree")

@@ -39,7 +39,7 @@ def login(body: LoginIn, resp: Response, db: Session = Depends(get_db)):
 
 @router.post("/logout")
 def logout(resp: Response):
-    resp.delete_cookie(security.COOKIE, path="/")
+    security.clear_session(resp)
     return {"ok": True}
 
 
@@ -206,7 +206,7 @@ def pricing(body: PricingIn, user: User = Depends(security.owner), db: Session =
 def qr(user: User = Depends(security.shop_user), db: Session = Depends(get_db)):
     buf = io.BytesIO()
     q = qrcode.QRCode(box_size=10, border=1)
-    q.add_data(config.absolute_url(f"s/{db.get(Shop, user.shop_id).slug}"))
+    q.add_data(config.frontend_url(f"s/{db.get(Shop, user.shop_id).slug}"))
     q.make(fit=True)
     q.make_image(fill_color="black", back_color="white").save(buf)
     return Response(buf.getvalue(), media_type="image/png")
@@ -240,7 +240,7 @@ CF_STATE_COOKIE = "cf_state"
 
 
 def _payment_redirect(target: str, **params) -> RedirectResponse:
-    base = "/setup.html" if target == "setup" else "/admin/payments.html"
+    base = config.frontend_url("setup.html" if target == "setup" else "admin/payments.html")
     q = {"step": "3", **params} if target == "setup" else params
     clean = {k: v for k, v in q.items() if v}
     url = f"{base}?{urlencode(clean)}" if clean else base

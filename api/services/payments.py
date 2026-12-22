@@ -690,7 +690,7 @@ def create_order(db: Session, order) -> dict:
                 "customer_phone": config.CF_DEFAULT_CUSTOMER_PHONE,
             },
             "order_meta": _cf_order_meta(
-                config.absolute_url("track.html") + "?cf_order_id={order_id}",
+                config.frontend_url("track.html") + "?cf_order_id={order_id}",
                 "webhooks/cashfree",
             ),
             "order_tags": {

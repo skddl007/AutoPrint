@@ -3,7 +3,7 @@ services:
     name: qr-print
     runtime: python
     plan: free
-    buildCommand: pip install -r api/requirements.txt
+    buildCommand: pip install -r api/requirements.txt && npm --prefix frontend ci && npm --prefix frontend run build
     startCommand: python -m alembic upgrade head && python -m api.manage ensure-admin && uvicorn api.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips "*"
     healthCheckPath: /health
     envVars:

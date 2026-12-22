@@ -34,6 +34,10 @@ DB_PASS="${DB_PASSWORD:-}"
 SECRET_KEY_VAL="${SECRET_KEY:-}"
 APP_ENV_VAL="${APP_ENV:-dev}"
 BASE_URL_VAL="${BASE_URL:-}"
+FRONTEND_URL_VAL="${FRONTEND_URL:-}"
+CORS_ORIGINS_VAL="${CORS_ORIGINS:-}"
+COOKIE_DOMAIN_VAL="${COOKIE_DOMAIN:-}"
+SERVE_FRONTEND_VAL="${SERVE_FRONTEND:-false}"
 ADMIN_PHONE_VAL="${ADMIN_PHONE:-}"
 ADMIN_PASS_VAL="${ADMIN_PASSWORD:-}"
 PAY_PROVIDER="${PAYMENT_PROVIDER:-cashfree}"
@@ -74,7 +78,7 @@ fi
 
 echo "==> Building and pushing linux/amd64 container..."
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY"
-docker build --platform linux/amd64 -t "$IMAGE_LATEST" -t "$IMAGE_TAGGED" .
+docker build --target backend --platform linux/amd64 -t "$IMAGE_LATEST" -t "$IMAGE_TAGGED" .
 docker push "$IMAGE_LATEST"
 docker push "$IMAGE_TAGGED"
 
@@ -108,6 +112,10 @@ if ! aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$RE
       "ParameterKey=TaskMemory,ParameterValue=$TASK_MEMORY" \
       "ParameterKey=AppEnv,ParameterValue=$APP_ENV_VAL" \
       "ParameterKey=BaseUrl,ParameterValue=$BASE_URL_VAL" \
+      "ParameterKey=FrontendUrl,ParameterValue=$FRONTEND_URL_VAL" \
+      "ParameterKey=CorsOrigins,ParameterValue=$CORS_ORIGINS_VAL" \
+      "ParameterKey=CookieDomain,ParameterValue=$COOKIE_DOMAIN_VAL" \
+      "ParameterKey=ServeFrontend,ParameterValue=$SERVE_FRONTEND_VAL" \
       "ParameterKey=NetworkMode,ParameterValue=$NETWORK_MODE" \
       "ParameterKey=DBInstanceClass,ParameterValue=$DB_CLASS" \
       "ParameterKey=DBAllocatedStorage,ParameterValue=$DB_STORAGE" \
@@ -149,6 +157,10 @@ else
       "ParameterKey=TaskMemory,ParameterValue=$TASK_MEMORY" \
       "ParameterKey=AppEnv,ParameterValue=$APP_ENV_VAL" \
       "$(param_or_prev BaseUrl "$BASE_URL_VAL")" \
+      "$(param_or_prev FrontendUrl "$FRONTEND_URL_VAL")" \
+      "$(param_or_prev CorsOrigins "$CORS_ORIGINS_VAL")" \
+      "$(param_or_prev CookieDomain "$COOKIE_DOMAIN_VAL")" \
+      "ParameterKey=ServeFrontend,ParameterValue=$SERVE_FRONTEND_VAL" \
       "ParameterKey=NetworkMode,ParameterValue=$NETWORK_MODE" \
       "ParameterKey=DBInstanceClass,ParameterValue=$DB_CLASS" \
       "ParameterKey=DBAllocatedStorage,ParameterValue=$DB_STORAGE" \
@@ -209,6 +221,10 @@ if [[ -z "$BASE_URL_VAL" && -n "$SERVICE_URL" ]]; then
       "ParameterKey=TaskMemory,UsePreviousValue=true" \
       "ParameterKey=AppEnv,UsePreviousValue=true" \
       "ParameterKey=BaseUrl,ParameterValue=$SERVICE_URL" \
+      "ParameterKey=FrontendUrl,UsePreviousValue=true" \
+      "ParameterKey=CorsOrigins,UsePreviousValue=true" \
+      "ParameterKey=CookieDomain,UsePreviousValue=true" \
+      "ParameterKey=ServeFrontend,UsePreviousValue=true" \
       "ParameterKey=NetworkMode,UsePreviousValue=true" \
       "ParameterKey=DBInstanceClass,UsePreviousValue=true" \
       "ParameterKey=DBAllocatedStorage,UsePreviousValue=true" \

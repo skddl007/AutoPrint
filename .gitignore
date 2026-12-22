@@ -1,6 +1,10 @@
 .env
 aws/deploy.env
 .venv/
+frontend/node_modules/
+frontend/dist/
+frontend/.vercel/
+.vercel/
 agent/.venv/
 __pycache__/
 *.py[cod]

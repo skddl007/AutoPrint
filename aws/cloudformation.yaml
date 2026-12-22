@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  QR Print SaaS on AWS: Amazon ECS Express Mode (single-worker FastAPI + static web on Fargate + ALB),
+  QR Print SaaS Backend on AWS: Amazon ECS Express Mode (single-worker FastAPI on Fargate + ALB),
   Amazon RDS PostgreSQL 16, Amazon S3 temporary print storage (1-day tmp/ expiry),
   Secrets Manager, and VPC networking.
 
@@ -57,7 +57,31 @@ Parameters:
   BaseUrl:
     Type: String
     Default: ""
-    Description: Public HTTPS URL (custom domain or https://<Endpoint>). Leave blank on first create; deploy script updates it automatically.
+    Description: Public HTTPS URL of the backend API (custom API domain or https://<Endpoint>). Leave blank on first create; deploy script updates it automatically.
+
+  FrontendUrl:
+    Type: String
+    Default: ""
+    Description: Public HTTPS URL of the separate frontend (e.g. https://scantoautoprint.shop on Vercel). Defaults to BaseUrl if omitted.
+
+  CorsOrigins:
+    Type: String
+    Default: ""
+    Description: Optional comma-separated allowed browser CORS origins (auto-derived from FrontendUrl when omitted).
+
+  CookieDomain:
+    Type: String
+    Default: ""
+    Description: Optional cookie domain (e.g. .scantoautoprint.shop) when frontend and API share a root domain.
+
+  ServeFrontend:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - auto
+      - "true"
+      - "false"
+    Description: Keep false when frontend is deployed separately on Vercel; set true/auto only for bundled images.
 
   NetworkMode:
     Type: String
@@ -213,6 +237,9 @@ Conditions:
   UsePrivateDbSubnets: !Not [!Equals [!Ref NetworkMode, "public-db-dev"]]
   UseNatGateway: !Equals [!Ref NetworkMode, "private-nat"]
   HasBaseUrl: !Not [!Equals [!Ref BaseUrl, ""]]
+  HasFrontendUrl: !Not [!Equals [!Ref FrontendUrl, ""]]
+  HasCorsOrigins: !Not [!Equals [!Ref CorsOrigins, ""]]
+  HasCookieDomain: !Not [!Equals [!Ref CookieDomain, ""]]
   HasAdminPassword: !Not [!Equals [!Ref AdminPassword, ""]]
   HasRzpKeySecret: !Not [!Equals [!Ref RzpKeySecret, ""]]
   HasRzpWebhookSecret: !Not [!Equals [!Ref RzpWebhookSecret, ""]]
@@ -633,6 +660,14 @@ Resources:
             Value: !Ref AppEnv
           - Name: BASE_URL
             Value: !If [HasBaseUrl, !Ref BaseUrl, "http://localhost:8000"]
+          - Name: FRONTEND_URL
+            Value: !If [HasFrontendUrl, !Ref FrontendUrl, !If [HasBaseUrl, !Ref BaseUrl, "http://localhost:8000"]]
+          - Name: CORS_ORIGINS
+            Value: !If [HasCorsOrigins, !Ref CorsOrigins, ""]
+          - Name: COOKIE_DOMAIN
+            Value: !If [HasCookieDomain, !Ref CookieDomain, ""]
+          - Name: SERVE_FRONTEND
+            Value: !Ref ServeFrontend
           - Name: STORAGE
             Value: s3
           - Name: S3_BUCKET

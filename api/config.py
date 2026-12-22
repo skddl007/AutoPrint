@@ -28,12 +28,39 @@ def _normalize_db_url(url: str) -> str:
 _load_dotenv()
 env = os.environ.get
 
+
+def _origin_of(url: str) -> str:
+    parts = urlsplit(url.strip())
+    return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
+
+
 APP_ENV = env("APP_ENV", "dev")  # dev | production
 _base_url = env("BASE_URL", "").strip()
 _render_url = env("RENDER_EXTERNAL_URL", "").strip()
 if _render_url and _base_url and urlsplit(_base_url).hostname in {"localhost", "127.0.0.1", "::1"}:
     _base_url = ""
 BASE_URL = (_base_url or _render_url or "http://localhost:8000").rstrip("/")
+_frontend_url = env("FRONTEND_URL", "").strip()
+FRONTEND_URL = (_frontend_url or BASE_URL).rstrip("/")
+
+_raw_cors = env("CORS_ORIGINS", "").strip()
+if _raw_cors:
+    ALLOWED_ORIGINS = list(dict.fromkeys(o for item in _raw_cors.split(",") if (o := _origin_of(item))))
+else:
+    _fe_origin = _origin_of(FRONTEND_URL)
+    _be_origin = _origin_of(BASE_URL)
+    ALLOWED_ORIGINS = [_fe_origin] if _fe_origin and _fe_origin != _be_origin else []
+
+CROSS_ORIGIN_FRONTEND = bool(ALLOWED_ORIGINS)
+COOKIE_DOMAIN = env("COOKIE_DOMAIN", "").strip() or None
+_default_samesite = (
+    "none"
+    if (CROSS_ORIGIN_FRONTEND and _origin_of(FRONTEND_URL).startswith("https://") and _origin_of(BASE_URL).startswith("https://"))
+    else "lax"
+)
+COOKIE_SAMESITE = env("COOKIE_SAMESITE", _default_samesite).strip().lower()
+COOKIE_SECURE = (APP_ENV == "production") or (COOKIE_SAMESITE == "none")
+SERVE_FRONTEND = env("SERVE_FRONTEND", "auto").strip().lower()  # auto | true | false
 DATABASE_URL = _normalize_db_url(env("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/printsaas"))
 SECRET_KEY = env("SECRET_KEY", "dev-only-change-me")
 
@@ -96,6 +123,10 @@ def absolute_url(path: str) -> str:
     return f"{BASE_URL}/{path.lstrip('/')}"
 
 
+def frontend_url(path: str) -> str:
+    return f"{FRONTEND_URL}/{path.lstrip('/')}"
+
+
 def _cashfree_orders_configured() -> bool:
     if CF_MODE in ("keys", "easy_split"):
         return bool(CF_CLIENT_ID and CF_CLIENT_SECRET)
@@ -123,6 +154,8 @@ def check():
         raise RuntimeError("CF_ENV must be sandbox or production")
     if CF_MODE not in ("easy_split", "shop_keys", "keys", "partner_oauth", "partner_merchant"):
         raise RuntimeError("CF_MODE must be easy_split, shop_keys, keys, partner_oauth, or partner_merchant")
+    if COOKIE_SAMESITE not in ("lax", "strict", "none"):
+        raise RuntimeError("COOKIE_SAMESITE must be lax, strict, or none")
     if APP_ENV != "production":
         return
     problems = []
@@ -134,6 +167,8 @@ def check():
         problems.append("PAYMENTS_MODE must be oauth in production when PAYMENT_PROVIDER=razorpay")
     if not BASE_URL.startswith("https://"):
         problems.append("BASE_URL must be https://")
+    if not FRONTEND_URL.startswith("https://"):
+        problems.append("FRONTEND_URL must be https://")
 
     cf_sub_ok = bool(PLATFORM_CF_CLIENT_ID and PLATFORM_CF_CLIENT_SECRET)
     rzp_sub_ok = bool(PLATFORM_RZP_KEY_ID and PLATFORM_RZP_KEY_SECRET)

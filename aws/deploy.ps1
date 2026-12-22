@@ -81,6 +81,10 @@ $DbPassword   = Get-Cfg "DB_PASSWORD" ""
 $SecretKey    = Get-Cfg "SECRET_KEY" ""
 $AppEnv       = Get-Cfg "APP_ENV" "dev"
 $BaseUrl      = Get-Cfg "BASE_URL" ""
+$FrontendUrl  = Get-Cfg "FRONTEND_URL" ""
+$CorsOrigins  = Get-Cfg "CORS_ORIGINS" ""
+$CookieDomain = Get-Cfg "COOKIE_DOMAIN" ""
+$ServeFront   = Get-Cfg "SERVE_FRONTEND" "false"
 $AdminPhone   = Get-Cfg "ADMIN_PHONE" ""
 $AdminPass    = Get-Cfg "ADMIN_PASSWORD" ""
 $PayProvider  = Get-Cfg "PAYMENT_PROVIDER" "cashfree"
@@ -163,7 +167,7 @@ if ($SkipBuild) {
         } | ConvertTo-Json -Depth 4
         [System.IO.File]::WriteAllText((Join-Path $TempDockerConfig "config.json"), $DockerCfgJson)
 
-        docker --config $TempDockerConfig build --platform linux/amd64 --load -t $ImageLatest -t $ImageTagged .
+        docker --config $TempDockerConfig build --target backend --platform linux/amd64 --load -t $ImageLatest -t $ImageTagged .
         if ($LASTEXITCODE -ne 0) { throw "Docker build failed." }
 
         docker --config $TempDockerConfig push $ImageLatest
@@ -202,6 +206,10 @@ if (-not $StackExists) {
         "ParameterKey=TaskMemory,ParameterValue=$TaskMemory"
         "ParameterKey=AppEnv,ParameterValue=$AppEnv"
         "ParameterKey=BaseUrl,ParameterValue=$BaseUrl"
+        "ParameterKey=FrontendUrl,ParameterValue=$FrontendUrl"
+        "ParameterKey=CorsOrigins,ParameterValue=$CorsOrigins"
+        "ParameterKey=CookieDomain,ParameterValue=$CookieDomain"
+        "ParameterKey=ServeFrontend,ParameterValue=$ServeFront"
         "ParameterKey=NetworkMode,ParameterValue=$NetworkMode"
         "ParameterKey=DBInstanceClass,ParameterValue=$DbClass"
         "ParameterKey=DBAllocatedStorage,ParameterValue=$DbStorage"
@@ -266,6 +274,10 @@ else {
         "ParameterKey=TaskMemory,ParameterValue=$TaskMemory"
         "ParameterKey=AppEnv,ParameterValue=$AppEnv"
         (ParamOrPrev "BaseUrl" $BaseUrl)
+        (ParamOrPrev "FrontendUrl" $FrontendUrl)
+        (ParamOrPrev "CorsOrigins" $CorsOrigins)
+        (ParamOrPrev "CookieDomain" $CookieDomain)
+        "ParameterKey=ServeFrontend,ParameterValue=$ServeFront"
         "ParameterKey=NetworkMode,ParameterValue=$NetworkMode"
         "ParameterKey=DBInstanceClass,ParameterValue=$DbClass"
         "ParameterKey=DBAllocatedStorage,ParameterValue=$DbStorage"
@@ -343,6 +355,10 @@ if (-not $BaseUrl -and $ServiceUrl) {
         "ParameterKey=TaskMemory,UsePreviousValue=true"
         "ParameterKey=AppEnv,UsePreviousValue=true"
         "ParameterKey=BaseUrl,ParameterValue=$ServiceUrl"
+        "ParameterKey=FrontendUrl,UsePreviousValue=true"
+        "ParameterKey=CorsOrigins,UsePreviousValue=true"
+        "ParameterKey=CookieDomain,UsePreviousValue=true"
+        "ParameterKey=ServeFrontend,UsePreviousValue=true"
         "ParameterKey=NetworkMode,UsePreviousValue=true"
         "ParameterKey=DBInstanceClass,UsePreviousValue=true"
         "ParameterKey=DBAllocatedStorage,UsePreviousValue=true"
@@ -380,16 +396,18 @@ if (-not $BaseUrl -and $ServiceUrl) {
 }
 
 $FinalUrl = if ($BaseUrl) { $BaseUrl.TrimEnd("/") } else { $ServiceUrl }
+$FinalFeUrl = if ($FrontendUrl) { $FrontendUrl.TrimEnd("/") } else { $FinalUrl }
 
 Write-Host ""
-Write-Host "Deployment complete!" -ForegroundColor Green
-Write-Host "  App URL      : $FinalUrl"
+Write-Host "Backend deployment complete!" -ForegroundColor Green
+Write-Host "  Backend API  : $FinalUrl"
+Write-Host "  Frontend URL : $FinalFeUrl"
 Write-Host "  Health check : $FinalUrl/health"
-Write-Host "  Admin login  : $FinalUrl/platform/login.html"
+Write-Host "  Admin login  : $FinalFeUrl/platform/login.html"
 Write-Host "  S3 Bucket    : $BucketName"
 Write-Host "  RDS Endpoint : $DbEndpoint"
 Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Cyan
-Write-Host "  1. Open $FinalUrl/platform/login.html and verify login."
-Write-Host "  2. Update DEFAULT_SERVER in agent/config.py to '$FinalUrl/' and rebuild agent.zip if distributing the Windows agent."
-Write-Host "  3. When ready for live payments, set Razorpay OAuth credentials (RZP_CLIENT_ID, RZP_CLIENT_SECRET, RZP_WEBHOOK_SECRET, RZP_KEY_ID, RZP_KEY_SECRET), PAYMENTS_MODE=oauth, APP_ENV=production in aws/deploy.env and re-run aws/deploy.ps1."
+Write-Host "  1. In Vercel (Root Directory: frontend), set VITE_API_BASE_URL=$FinalUrl and deploy."
+Write-Host "  2. Open $FinalFeUrl/platform/login.html and verify login."
+Write-Host "  3. Point agent/config.py DEFAULT_SERVER to '$FinalUrl/' and rebuild agent.zip if distributing the Windows agent."

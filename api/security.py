@@ -52,8 +52,27 @@ def check_password(pw: str, stored: str) -> bool:
 
 def start_session(resp: Response, user: User):
     value = encrypt(f"{user.id}:{hash_token(user.password_hash)[:16]}")
-    resp.set_cookie(COOKIE, value, max_age=SESSION_SEC, httponly=True, samesite="lax",
-                    secure=config.APP_ENV == "production", path="/")
+    kwargs: dict = {
+        "max_age": SESSION_SEC,
+        "httponly": True,
+        "samesite": config.COOKIE_SAMESITE,
+        "secure": config.COOKIE_SECURE,
+        "path": "/",
+    }
+    if config.COOKIE_DOMAIN:
+        kwargs["domain"] = config.COOKIE_DOMAIN
+    resp.set_cookie(COOKIE, value, **kwargs)
+
+
+def clear_session(resp: Response):
+    kwargs: dict = {
+        "path": "/",
+        "samesite": config.COOKIE_SAMESITE,
+        "secure": config.COOKIE_SECURE,
+    }
+    if config.COOKIE_DOMAIN:
+        kwargs["domain"] = config.COOKIE_DOMAIN
+    resp.delete_cookie(COOKIE, **kwargs)
 
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User:

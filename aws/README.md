@@ -2,9 +2,10 @@
 
 This stack deploys **QR Print SaaS** in **`ap-southeast-2` (Sydney)** (or your project's selected Region) using:
 
-- **Amazon ECS Express Mode** (`AWS::ECS::ExpressGatewayService` on Fargate, single-task `--workers 1`, managed HTTPS ALB, `/health` check)
-- **Amazon ECR** (private container registry for the FastAPI + static `web/` image)
-- **Amazon RDS PostgreSQL 16** (`db.t4g.micro`, encrypted gp3 storage, 7-day automated backups, private subnets)
+- **Frontend (Vercel)**: `frontend/` React SPA (`npm run build` -> `dist/`) deployed independently on Vercel with `VITE_API_BASE_URL` pointing to the AWS backend.
+- **Backend (Amazon ECS Express Mode)**: (`AWS::ECS::ExpressGatewayService` on Fargate, single-task `--workers 1`, managed HTTPS ALB, `/health` check)
+- **Amazon ECR** (private container registry for the FastAPI backend-only `--target backend` image)
+- **Amazon RDS PostgreSQL 16** (`db.t4g.micro`, encrypted gp3 storage, 1-day automated backups by default for Free Tier up to 35 days, private subnets)
 - **Amazon S3** (private bucket, SSE-S3 encryption, lifecycle expiry after 1 day under `tmp/`)
 - **AWS Secrets Manager** (stores `DATABASE_URL`, `SECRET_KEY`, `ADMIN_PASSWORD`, and Razorpay secrets)
 - **VPC** (`private-db` mode: RDS in private subnets, ECS Express Mode tasks in public subnets for internet-facing ALB + direct ECR/S3/Razorpay egress with zero NAT Gateway cost)

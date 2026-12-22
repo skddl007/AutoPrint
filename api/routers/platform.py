@@ -27,7 +27,7 @@ def new_invite(db: Session, shop_id, phone: str) -> str:
     token = security.new_token()
     db.add(ShopInvite(shop_id=shop_id, owner_phone=phone, token_hash=security.hash_token(token),
                       expires_at=now() + timedelta(hours=72)))
-    return f"{config.absolute_url('setup.html')}#{token}"
+    return f"{config.frontend_url('setup.html')}#{token}"
 
 
 def get_shop(db, shop_id) -> Shop:
@@ -91,7 +91,7 @@ def shop_detail(shop_id: uuid.UUID, db: Session = Depends(get_db)):
         "address": s.address,
         "status": s.status,
         "slug": s.slug,
-        "url": config.absolute_url(f"s/{s.slug}"),
+        "url": config.frontend_url(f"s/{s.slug}"),
         "phone": _shop_phone(db, s.id),
         "owner_set": db.scalar(select(User.id).where(User.shop_id == s.id, User.role == "owner")) is not None,
         "rates_set": s.rates_set,
@@ -105,7 +105,7 @@ def shop_detail(shop_id: uuid.UUID, db: Session = Depends(get_db)):
 
 @router.get("/shops/{shop_id}/qr")
 def shop_qr(shop_id: uuid.UUID, format: str = "png", db: Session = Depends(get_db)):
-    url = config.absolute_url(f"s/{get_shop(db, shop_id).slug}")
+    url = config.frontend_url(f"s/{get_shop(db, shop_id).slug}")
     buf = io.BytesIO()
     if format == "svg":
         qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage).save(buf)
