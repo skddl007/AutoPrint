@@ -35,11 +35,24 @@ class Agent:
 
     def pair(self, code: str) -> str:
         r = requests.post(config.SERVER + "/agent/pair", json={"code": code}, timeout=20)
+        try:
+            data = r.json()
+        except ValueError:
+            body = r.text.strip()
+            if len(body) > 300:
+                body = body[:300] + "..."
+            detail = body or "empty response"
+            raise ValueError(f"Server returned a non-JSON response (HTTP {r.status_code}): {detail}")
+
         if not r.ok:
-            raise ValueError(r.json().get("detail", "Pairing failed"))
-        config.set_token(r.json()["token"])
+            detail = data.get("detail") if isinstance(data, dict) else None
+            raise ValueError(str(detail or f"Pairing failed (HTTP {r.status_code})"))
+        if not isinstance(data, dict) or not data.get("token") or not data.get("shop_name"):
+            raise ValueError("Pairing failed: server returned an invalid response")
+
+        config.set_token(data["token"])
         config.save(test_printed=False)
-        return r.json()["shop_name"]
+        return data["shop_name"]
 
     def heartbeat(self):
         s = config.load()
