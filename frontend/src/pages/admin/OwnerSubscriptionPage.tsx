@@ -18,13 +18,11 @@ export function OwnerSubscriptionPage() {
   const [sub, setSub] = useState<SubscriptionStatus | null>(null);
   const [banner, setBanner] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [selectedProvider, setSelectedProvider] = useState<"cashfree" | "razorpay" | null>(null);
-  const [promoInput, setPromoInput] = useState("");
-  const [promoError, setPromoError] = useState("");
-  const [yearlyPromo, setYearlyPromo] = useState<{
-    code: string;
-    discount: number;
-    final_amount: number;
-  } | null>(null);
+  const [promoInputs, setPromoInputs] = useState<Record<string, string>>({});
+  const [promoErrors, setPromoErrors] = useState<Record<string, string>>({});
+  const [appliedPromos, setAppliedPromos] = useState<
+    Record<string, { code: string; discount: number; final_amount: number } | null>
+  >({});
   const [busy, setBusy] = useState(false);
 
   const [fakeAmount, setFakeAmount] = useState<number | null>(null);
@@ -56,18 +54,24 @@ export function OwnerSubscriptionPage() {
     );
   }, [params, refresh]);
 
-  async function handleApplyPromo() {
-    const code = promoInput.trim().toUpperCase();
-    setPromoError("");
+  async function handleApplyPromo(planId: "monthly" | "six_month" | "yearly") {
+    const code = (promoInputs[planId] || "").trim().toUpperCase();
+    setPromoErrors((prev) => ({ ...prev, [planId]: "" }));
     if (!code) {
-      setPromoError("Enter a promo code first");
+      setPromoErrors((prev) => ({ ...prev, [planId]: "Enter a promo code first" }));
       return;
     }
     try {
-      const res = await API.checkSubscriptionPromo("yearly", code);
-      setYearlyPromo({ code: res.promo_code, discount: res.discount, final_amount: res.final_amount });
+      const res = await API.checkSubscriptionPromo(planId, code);
+      setAppliedPromos((prev) => ({
+        ...prev,
+        [planId]: { code: res.promo_code, discount: res.discount, final_amount: res.final_amount },
+      }));
     } catch (err) {
-      setPromoError(err instanceof Error ? err.message : "Invalid promo code");
+      setPromoErrors((prev) => ({
+        ...prev,
+        [planId]: err instanceof Error ? err.message : "Invalid promo code",
+      }));
     }
   }
 
@@ -80,7 +84,7 @@ export function OwnerSubscriptionPage() {
 
   async function handleSubscribe(planId: "monthly" | "six_month" | "yearly") {
     if (busy) return;
-    const promoToUse = planId === "yearly" ? yearlyPromo?.code || promoInput.trim().toUpperCase() || null : null;
+    const promoToUse = appliedPromos[planId]?.code || (promoInputs[planId] || "").trim().toUpperCase() || null;
     setBusy(true);
     setBanner(null);
     try {
@@ -96,8 +100,9 @@ export function OwnerSubscriptionPage() {
       } else if (order.mode === "razorpay" && res?.razorpay_payment_id) {
         await API.verifySubscription({ provider: "razorpay", ...res });
       }
-      setYearlyPromo(null);
-      setPromoInput("");
+      setAppliedPromos((prev) => ({ ...prev, [planId]: null }));
+      setPromoInputs((prev) => ({ ...prev, [planId]: "" }));
+      setPromoErrors((prev) => ({ ...prev, [planId]: "" }));
       setBanner({
         tone: "ok",
         text: `${order.plan_name || "Subscription"} activated! Your shop can now accept customer PDFs and prints.`,
@@ -266,9 +271,11 @@ export function OwnerSubscriptionPage() {
       <div className="mb-8 grid gap-5 lg:grid-cols-3">
         {(sub?.plans || []).map((p) => {
           const featured = p.id === "yearly";
+          const supportsPromo = p.id === "monthly" || p.id === "yearly";
           const activeSame = sub?.subscription_active && sub.subscription_plan === p.id;
-          const applied = featured && yearlyPromo;
-          const finalAmt = applied ? yearlyPromo.final_amount : p.amount;
+          const applied = appliedPromos[p.id] || null;
+          const promoError = promoErrors[p.id] || "";
+          const finalAmt = applied ? applied.final_amount : p.amount;
           const priceLabel = rupeesWhole(finalAmt);
           const origLabel = rupeesWhole(p.amount);
 
@@ -317,47 +324,79 @@ export function OwnerSubscriptionPage() {
                   ))}
                 </ul>
 
-                {featured && (
-                  <div className="mt-5 border-t border-dashed border-zinc-800 pt-4">
-                    <label htmlFor="yearly-promo" className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                      Promo code (1 Year plan only)
+                {supportsPromo && (
+                  <div
+                    className={cn(
+                      "mt-5 border-t border-dashed pt-4",
+                      featured ? "border-zinc-800" : "border-zinc-200"
+                    )}
+                  >
+                    <label
+                      htmlFor={`promo-${p.id}`}
+                      className={cn("block text-xs font-semibold mb-1.5", featured ? "text-zinc-300" : "text-zinc-700")}
+                    >
+                      Promo code ({p.name} only)
                     </label>
                     <div className="flex gap-2">
                       <Input
-                        id="yearly-promo"
+                        id={`promo-${p.id}`}
                         maxLength={40}
-                        value={applied ? yearlyPromo.code : promoInput}
+                        value={applied ? applied.code : promoInputs[p.id] || ""}
                         readOnly={Boolean(applied)}
                         onChange={(e) => {
-                          setPromoInput(e.target.value.toUpperCase());
-                          setPromoError("");
+                          const val = e.target.value.toUpperCase();
+                          setPromoInputs((prev) => ({ ...prev, [p.id]: val }));
+                          setPromoErrors((prev) => ({ ...prev, [p.id]: "" }));
                         }}
                         placeholder="Enter promo code"
-                        className="border-zinc-700 bg-obsidian-900 py-1.5 text-xs uppercase text-white placeholder:text-zinc-500"
+                        className={cn(
+                          "py-1.5 text-xs uppercase",
+                          featured
+                            ? "border-zinc-700 bg-obsidian-900 text-white placeholder:text-zinc-500"
+                            : "border-zinc-300 bg-paper-50 text-zinc-950 placeholder:text-zinc-400"
+                        )}
                       />
                       {applied ? (
                         <Button
                           size="sm"
-                          variant="white"
+                          variant={featured ? "white" : "secondary"}
                           onClick={() => {
-                            setYearlyPromo(null);
-                            setPromoInput("");
+                            setAppliedPromos((prev) => ({ ...prev, [p.id]: null }));
+                            setPromoInputs((prev) => ({ ...prev, [p.id]: "" }));
                           }}
                         >
                           Remove
                         </Button>
                       ) : (
-                        <Button size="sm" variant="white" onClick={handleApplyPromo}>
+                        <Button
+                          size="sm"
+                          variant={featured ? "white" : "secondary"}
+                          onClick={() => handleApplyPromo(p.id)}
+                        >
                           Apply
                         </Button>
                       )}
                     </div>
                     {applied && (
-                      <p className="mt-1.5 text-xs font-semibold text-emerald-400">
-                        {yearlyPromo.code} applied · {rupeesWhole(yearlyPromo.discount)} off
+                      <p
+                        className={cn(
+                          "mt-1.5 text-xs font-semibold",
+                          featured ? "text-emerald-400" : "text-emerald-700"
+                        )}
+                      >
+                        {applied.code} applied · {rupeesWhole(applied.discount)} off
                       </p>
                     )}
-                    {promoError && <p className="mt-1.5 text-xs font-semibold text-rose-400">{promoError}</p>}
+                    {promoError && (
+                      <p
+                        className={cn(
+                          "mt-1.5 text-xs font-semibold",
+                          featured ? "text-rose-400" : "text-rose-600"
+                        )}
+                      >
+                        {promoError}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

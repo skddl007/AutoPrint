@@ -48,6 +48,12 @@ PLANS = {
 }
 
 PROMO_CODES = {
+    "MONTH50": {
+        "code": "MONTH50",
+        "plan_id": "monthly",
+        "discount": 5000,
+        "label": "₹50 off on Monthly Plan",
+    },
     "YEAR200": {
         "code": "YEAR200",
         "plan_id": "yearly",
