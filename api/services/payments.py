@@ -329,6 +329,36 @@ def cashfree_keys_connect(db: Session, shop_id):
     db.commit()
 
 
+def _mask_cf_client_id(cid: str) -> str:
+    return f"App ID: {cid[:6]}…{cid[-4:]}" if len(cid) > 10 else f"App ID: {cid}"
+
+
+def cf_shop_keys_summary(acct: ShopPaymentAccount | None) -> str | None:
+    if not acct or not acct.cf_client_id_enc or not acct.cf_client_secret_enc:
+        return None
+    try:
+        return _mask_cf_client_id(decrypt(acct.cf_client_id_enc))
+    except Exception:
+        return None
+
+
+def cf_saved_modes(acct: ShopPaymentAccount | None) -> list[str]:
+    if config.PAYMENTS_MODE == "fake":
+        return []
+    modes: list[str] = []
+    if acct and acct.cf_vendor_id and config.CF_CLIENT_ID and config.CF_CLIENT_SECRET:
+        modes.append("easy_split")
+    if acct and acct.cf_client_id_enc and acct.cf_client_secret_enc:
+        modes.append("shop_keys")
+    if (config.PAYMENTS_MODE == "keys" or config.CF_MODE == "keys") and config.CF_CLIENT_ID and config.CF_CLIENT_SECRET:
+        modes.append("keys")
+    if acct and acct.cf_access_token_enc and acct.cf_refresh_token_enc:
+        modes.append("partner_oauth")
+    if acct and acct.cf_merchant_id and config.CF_PARTNER_API_KEY:
+        modes.append("partner_merchant")
+    return modes
+
+
 def cashfree_shop_keys_connect(db: Session, shop_id, client_id: str, client_secret: str):
     cid = client_id.strip()
     csec = client_secret.strip()
@@ -350,7 +380,7 @@ def cashfree_shop_keys_connect(db: Session, shop_id, client_id: str, client_secr
     if r.status_code >= 500:
         raise HTTPException(502, "Could not validate credentials with Cashfree right now. Please try again")
 
-    masked = f"App ID: {cid[:6]}…{cid[-4:]}" if len(cid) > 10 else f"App ID: {cid}"
+    masked = _mask_cf_client_id(cid)
     acct = db.get(ShopPaymentAccount, shop_id) or ShopPaymentAccount(shop_id=shop_id)
     acct.cf_status = "connected"
     acct.cf_mode = "shop_keys"
@@ -611,6 +641,71 @@ def _cf_shop_request(db: Session, shop_id, method: str, path: str, payload: dict
         client_id=config.CF_CLIENT_ID,
         client_secret=config.CF_CLIENT_SECRET,
     )
+
+
+def set_cashfree_mode(db: Session, shop_id, mode: str) -> str:
+    if not provider_enabled("cashfree"):
+        raise HTTPException(400, "Cashfree is not enabled on this server")
+    if config.PAYMENTS_MODE == "fake":
+        raise HTTPException(409, "Cannot switch Cashfree modes in fake payments mode")
+    target = mode.strip().lower()
+    if target not in ("easy_split", "shop_keys", "keys", "partner_oauth", "partner_merchant"):
+        raise HTTPException(400, "Unsupported Cashfree mode")
+
+    acct = db.get(ShopPaymentAccount, shop_id)
+    if target == "easy_split":
+        if not (config.CF_CLIENT_ID and config.CF_CLIENT_SECRET):
+            raise HTTPException(503, "Platform Cashfree credentials are not configured for Easy Split")
+        if not acct or not acct.cf_vendor_id:
+            raise HTTPException(409, "Save your Easy Split payout details first")
+        summary = f"Easy Split ({acct.cf_vendor_id})"
+        try:
+            vendor = cf_request(
+                "GET",
+                f"/easy-split/vendors/{acct.cf_vendor_id}",
+                client_id=config.CF_CLIENT_ID,
+                client_secret=config.CF_CLIENT_SECRET,
+            )
+            upi = vendor.get("upi") or {}
+            bank = vendor.get("bank") or {}
+            if upi.get("vpa"):
+                summary = f"UPI: {upi['vpa']}"
+            elif bank.get("account_number"):
+                acc_num = str(bank["account_number"])
+                ifsc_code = str(bank.get("ifsc") or "")
+                summary = f"Bank ••••{acc_num[-4:]}" + (f" ({ifsc_code})" if ifsc_code else "")
+        except Exception:
+            pass
+    elif target == "shop_keys":
+        if not acct or not acct.cf_client_id_enc or not acct.cf_client_secret_enc:
+            raise HTTPException(409, "Save your own Cashfree API keys first")
+        summary = _mask_cf_client_id(decrypt(acct.cf_client_id_enc))
+    elif target == "keys":
+        if not (config.PAYMENTS_MODE == "keys" or config.CF_MODE == "keys") or not (
+            config.CF_CLIENT_ID and config.CF_CLIENT_SECRET
+        ):
+            raise HTTPException(409, "Platform Cashfree keys mode is not enabled on this server")
+        acct = acct or ShopPaymentAccount(shop_id=shop_id)
+        summary = "Platform Cashfree account"
+    elif target == "partner_oauth":
+        if not acct or not acct.cf_access_token_enc or not acct.cf_refresh_token_enc:
+            raise HTTPException(409, "Authorize Cashfree Partner OAuth first")
+        summary = f"Cashfree Merchant {acct.cf_merchant_id}" if acct.cf_merchant_id else "Cashfree OAuth Connected"
+    else:  # partner_merchant
+        if not config.CF_PARTNER_API_KEY:
+            raise HTTPException(503, "CF_PARTNER_API_KEY is not configured on the server")
+        if not acct or not acct.cf_merchant_id:
+            raise HTTPException(409, "Link your Cashfree Merchant ID first")
+        summary = f"Merchant ID: {acct.cf_merchant_id}"
+
+    acct.cf_mode = target
+    acct.cf_status = "connected"
+    acct.cf_payout_summary = summary
+    acct.cf_connected_at = acct.cf_connected_at or now()
+    acct.provider = "cashfree"
+    db.add(acct)
+    db.commit()
+    return target
 
 
 def set_preferred_provider(db: Session, shop_id, provider: str):

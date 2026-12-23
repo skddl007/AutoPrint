@@ -8,6 +8,7 @@ import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { CashfreeShopKeysSection } from "@/components/CashfreeShopKeysSection";
 import { Input, Label, Select } from "@/components/ui/Input";
 import { CmykRegistration, STUDIO_EASE } from "@/components/ui/MotionPrimitives";
 
@@ -154,7 +155,15 @@ export function ShopSetupPage() {
     useCf &&
     (isFake || isKeys || (setupShop?.cf_mode === "partner_oauth" && setupShop?.cf_configured));
   const showCfEasyForm =
-    !setupShop?.payments && useCf && !isFake && setupShop?.cf_mode === "easy_split" && setupShop?.cf_configured;
+    !setupShop?.payments &&
+    useCf &&
+    !isFake &&
+    Boolean(
+      (setupShop?.cf_mode === "easy_split" ||
+        (setupShop?.cf_mode === "shop_keys" && setupShop?.cf_easy_split_configured)) &&
+        setupShop?.cf_configured
+    );
+  const showCfShopKeys = !setupShop?.payments && useCf && !isFake;
   const showRzpBtn =
     !setupShop?.payments && useRzp && !isFake && (setupShop?.payments_mode !== "oauth" || setupShop?.rzp_configured);
 
@@ -376,6 +385,20 @@ export function ShopSetupPage() {
                 </form>
               )}
 
+              {showCfShopKeys && setupShop && (
+                <CashfreeShopKeysSection
+                  cfEnv={setupShop.cf_env}
+                  defaultOpen={setupShop.cf_mode === "shop_keys"}
+                  idPrefix="setup-cf"
+                  onSuccess={async (msg) => {
+                    setError("");
+                    setPayMsg({ tone: "ok", text: msg });
+                    await loadPaymentStep();
+                  }}
+                  onError={(msg) => setError(msg)}
+                />
+              )}
+
               <div className="space-y-2.5 pt-1">
                 {showCfBtn && (
                   <Button
@@ -405,10 +428,18 @@ export function ShopSetupPage() {
                 >
                   {setupShop?.payments ? "Continue to print agent setup" : "Skip for now (cash only)"}
                 </Button>
+                {setupShop?.payments && (
+                  <Link
+                    to="/admin/payments.html"
+                    className={buttonVariants({ variant: "outline", fullWidth: true })}
+                  >
+                    Update or switch Cashfree mode
+                  </Link>
+                )}
               </div>
               <p className="text-xs text-zinc-500">
-                You can configure or switch between Cashfree and Razorpay anytime from <strong>Payments</strong> in your
-                dashboard.
+                You can update or switch between Cashfree modes (Easy Split / Own Keys) and Razorpay anytime from{" "}
+                <strong>Payments</strong> in your dashboard.
               </p>
             </Card>
           )}

@@ -5,8 +5,9 @@ import { API, apiUrl, type SetupStatus } from "@/lib/api";
 import { formatDateIN } from "@/lib/utils";
 import { AdminLayout } from "@/components/layouts/AdminLayout";
 import { AlertBanner } from "@/components/ui/AlertBanner";
-import { StatusBadge } from "@/components/ui/Badge";
+import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { Button, buttonVariants } from "@/components/ui/Button";
+import { CashfreeShopKeysSection } from "@/components/CashfreeShopKeysSection";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { ConfirmDialog } from "@/components/ui/Dialog";
@@ -22,7 +23,8 @@ function cfModeLabel(s: SetupStatus) {
     partner_oauth: "Partner OAuth",
     partner_merchant: "Partner Merchant",
   };
-  return `Cashfree ${m[s.cf_mode] || s.cf_mode} (${envTag})`;
+  const effective = s.cf_connected && s.cf_account_mode ? s.cf_account_mode : s.cf_mode;
+  return `Cashfree ${m[effective] || effective} (${envTag})`;
 }
 
 function rzpModeLabel(s: SetupStatus) {
@@ -57,11 +59,6 @@ export function OwnerPaymentsPage() {
   const [cfIfsc, setCfIfsc] = useState("");
   const [cfEasyBusy, setCfEasyBusy] = useState(false);
 
-  // Cashfree Shop Keys
-  const [cfClientId, setCfClientId] = useState("");
-  const [cfClientSecret, setCfClientSecret] = useState("");
-  const [cfKeysBusy, setCfKeysBusy] = useState(false);
-
   // Cashfree Partner Merchant
   const [cfMerchantId, setCfMerchantId] = useState("");
   const [cfMerchantBusy, setCfMerchantBusy] = useState(false);
@@ -69,6 +66,7 @@ export function OwnerPaymentsPage() {
   // Disconnect confirmation
   const [disconnectTarget, setDisconnectTarget] = useState<"cashfree" | "razorpay" | null>(null);
   const [disconnectBusy, setDisconnectBusy] = useState(false);
+  const [cfSwitchBusy, setCfSwitchBusy] = useState(false);
   const originCheckedRef = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -140,25 +138,6 @@ export function OwnerPaymentsPage() {
     }
   }
 
-  async function handleCfKeysSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setCfKeysBusy(true);
-    try {
-      await API.connectCashfree({
-        mode: "shop_keys",
-        client_id: cfClientId.trim(),
-        client_secret: cfClientSecret.trim(),
-      });
-      setCfClientSecret("");
-      setBanner({ tone: "ok", text: "Cashfree API keys verified and connected!" });
-      await refresh();
-    } catch (err) {
-      setBanner({ tone: "err", text: err instanceof Error ? err.message : "Failed to verify Cashfree keys" });
-    } finally {
-      setCfKeysBusy(false);
-    }
-  }
-
   async function handleCfMerchantSubmit(e: React.FormEvent) {
     e.preventDefault();
     setCfMerchantBusy(true);
@@ -185,6 +164,26 @@ export function OwnerPaymentsPage() {
       await refresh();
     } catch (err) {
       setBanner({ tone: "err", text: err instanceof Error ? err.message : "Could not enable Cashfree" });
+    }
+  }
+
+  async function handleSwitchCfMode(targetMode: string) {
+    setCfSwitchBusy(true);
+    try {
+      await API.selectCashfreeMode(targetMode);
+      const names: Record<string, string> = {
+        easy_split: "Easy Split Payout",
+        shop_keys: "Own Cashfree Keys",
+        keys: "Platform Cashfree Keys",
+        partner_oauth: "Cashfree Partner OAuth",
+        partner_merchant: "Cashfree Partner Merchant",
+      };
+      setBanner({ tone: "ok", text: `Switched Cashfree mode to ${names[targetMode] || targetMode}.` });
+      await refresh();
+    } catch (err) {
+      setBanner({ tone: "err", text: err instanceof Error ? err.message : "Could not switch Cashfree mode" });
+    } finally {
+      setCfSwitchBusy(false);
     }
   }
 
@@ -216,6 +215,10 @@ export function OwnerPaymentsPage() {
   const cfOn = Boolean(status?.cf_connected);
   const rzpOn = Boolean(status?.rzp_connected);
   const bothConnected = status?.payment_provider === "both" && cfOn && rzpOn;
+  const cfSavedModes = status?.cf_saved_modes || [];
+  const activeCfMode = cfOn ? status?.cf_account_mode || cfMode : null;
+  const easySaved = cfSavedModes.includes("easy_split");
+  const shopKeysSaved = cfSavedModes.includes("shop_keys");
   const agentReady = Boolean(status?.agent_online && status?.test_printed);
 
   return (
@@ -359,217 +362,286 @@ export function OwnerPaymentsPage() {
 
           {/* Cashfree Section */}
           {showCf && status && (
-            <div className="space-y-3 border-t border-slate-200 pt-5">
+            <div className="space-y-4 border-t border-slate-200 pt-5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-base font-bold text-slate-950">Cashfree Payments</h3>
                 <StatusBadge status={cfOn ? "connected" : "not_connected"} />
               </div>
 
-              {cfMode === "easy_split" && (
+              {cfMode === "fake" && (
                 <>
                   <p className="text-xs text-slate-600">
                     {cfOn
-                      ? `Connected payout: ${status.cf_payout_summary || "Cashfree Easy Split"}. Update your bank/UPI details below anytime.`
-                      : "Enter your shop's UPI ID or Bank Account so Cashfree settles customer print payments straight to you."}
-                  </p>
-                  {!status.cf_configured ? (
-                    <AlertBanner
-                      tone="warn"
-                      message="Server CF_CLIENT_ID and CF_CLIENT_SECRET must be configured in .env for Easy Split."
-                    />
-                  ) : (
-                    <form onSubmit={handleCfEasySubmit} className="space-y-3">
-                      <div>
-                        <Label htmlFor="cf-payout-type">Settlement destination</Label>
-                        <Select
-                          id="cf-payout-type"
-                          value={payoutType}
-                          onChange={(e) => setPayoutType(e.target.value as "upi" | "bank")}
-                        >
-                          <option value="upi">UPI ID (VPA)</option>
-                          <option value="bank">Bank Account (NEFT/IMPS)</option>
-                        </Select>
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <Label htmlFor="cf-name">Account / Business name</Label>
-                          <Input id="cf-name" value={cfName} onChange={(e) => setCfName(e.target.value)} required />
-                        </div>
-                        <div>
-                          <Label htmlFor="cf-phone">Phone (10 digits)</Label>
-                          <Input
-                            id="cf-phone"
-                            type="tel"
-                            value={cfPhone}
-                            onChange={(e) => setCfPhone(e.target.value)}
-                            required
-                          />
-                        </div>
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <Label htmlFor="cf-email">Email</Label>
-                          <Input
-                            id="cf-email"
-                            type="email"
-                            value={cfEmail}
-                            onChange={(e) => setCfEmail(e.target.value)}
-                            placeholder="shop@example.com"
-                            required
-                          />
-                        </div>
-                        <div>
-                          <Label htmlFor="cf-pan">PAN (optional)</Label>
-                          <Input
-                            id="cf-pan"
-                            maxLength={10}
-                            value={cfPan}
-                            onChange={(e) => setCfPan(e.target.value.toUpperCase())}
-                            placeholder="ABCDE1234F"
-                          />
-                        </div>
-                      </div>
-
-                      {payoutType === "upi" ? (
-                        <div>
-                          <Label htmlFor="cf-upi-vpa">UPI ID (VPA)</Label>
-                          <Input
-                            id="cf-upi-vpa"
-                            value={cfUpiVpa}
-                            onChange={(e) => setCfUpiVpa(e.target.value)}
-                            placeholder="yourshop@okaxis"
-                          />
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          <div>
-                            <Label htmlFor="cf-acc-holder">Account holder name</Label>
-                            <Input
-                              id="cf-acc-holder"
-                              value={cfAccHolder}
-                              onChange={(e) => setCfAccHolder(e.target.value)}
-                              placeholder="As on bank account"
-                            />
-                          </div>
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div>
-                              <Label htmlFor="cf-acc-num">Account number</Label>
-                              <Input
-                                id="cf-acc-num"
-                                inputMode="numeric"
-                                value={cfAccNum}
-                                onChange={(e) => setCfAccNum(e.target.value)}
-                                placeholder="123456789012"
-                              />
-                            </div>
-                            <div>
-                              <Label htmlFor="cf-ifsc">IFSC code</Label>
-                              <Input
-                                id="cf-ifsc"
-                                maxLength={11}
-                                value={cfIfsc}
-                                onChange={(e) => setCfIfsc(e.target.value.toUpperCase())}
-                                placeholder="HDFC0001234"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                      <Button type="submit" fullWidth disabled={cfEasyBusy}>
-                        {cfEasyBusy
-                          ? "Saving…"
-                          : cfOn
-                            ? "Update payout details"
-                            : "Save payout details & connect Cashfree"}
-                      </Button>
-                    </form>
-                  )}
-                </>
-              )}
-
-              {cfMode === "shop_keys" && (
-                <>
-                  <p className="text-xs text-slate-600">
-                    {cfOn
-                      ? `Connected with your Cashfree keys (${status.cf_payout_summary || "verified"}). Enter new keys below to rotate.`
-                      : `Paste your own Cashfree ${status.cf_env === "production" ? "Production" : "Sandbox"} App ID & Secret Key (encrypted at rest).`}
-                  </p>
-                  <form onSubmit={handleCfKeysSubmit} className="space-y-3">
-                    <div>
-                      <Label htmlFor="cf-client-id">Cashfree App ID (x-client-id)</Label>
-                      <Input
-                        id="cf-client-id"
-                        value={cfClientId}
-                        onChange={(e) => setCfClientId(e.target.value)}
-                        placeholder="TEST... or live App ID"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="cf-client-secret">Cashfree Secret Key (x-client-secret)</Label>
-                      <Input
-                        id="cf-client-secret"
-                        type="password"
-                        value={cfClientSecret}
-                        onChange={(e) => setCfClientSecret(e.target.value)}
-                        placeholder="cfsk_..."
-                        required
-                      />
-                    </div>
-                    <Button type="submit" fullWidth disabled={cfKeysBusy}>
-                      {cfKeysBusy ? "Verifying…" : "Verify & connect Cashfree keys"}
-                    </Button>
-                  </form>
-                </>
-              )}
-
-              {cfMode === "partner_merchant" && (
-                <>
-                  <p className="text-xs text-slate-600">
-                    {cfOn
-                      ? `Linked Cashfree Merchant: ${status.cf_payout_summary || "connected"}.`
-                      : "Enter your Cashfree Merchant ID to connect via Partner API."}
-                  </p>
-                  <form onSubmit={handleCfMerchantSubmit} className="space-y-3">
-                    <div>
-                      <Label htmlFor="cf-merchant-id">Cashfree Merchant ID</Label>
-                      <Input
-                        id="cf-merchant-id"
-                        value={cfMerchantId}
-                        onChange={(e) => setCfMerchantId(e.target.value)}
-                        placeholder="Merchant ID from Cashfree"
-                        required
-                      />
-                    </div>
-                    <Button type="submit" fullWidth disabled={cfMerchantBusy}>
-                      {cfMerchantBusy ? "Linking…" : "Link Cashfree Merchant"}
-                    </Button>
-                  </form>
-                </>
-              )}
-
-              {(cfMode === "fake" || cfMode === "keys" || cfMode === "partner_oauth") && (
-                <>
-                  <p className="text-xs text-slate-600">
-                    {cfMode === "partner_oauth"
-                      ? cfOn
-                        ? `Authorized via Cashfree Partner OAuth (${status.cf_payout_summary || "connected"}).`
-                        : "Sign in to your Cashfree Merchant account and authorize ScantoAutoPrint."
-                      : cfOn
-                        ? "Cashfree payments are enabled using platform credentials."
-                        : "Enable Cashfree UPI, cards & netbanking for customer print orders."}
+                      ? "Cashfree payments are enabled in simulated dev mode."
+                      : "Enable Cashfree UPI, cards & netbanking for customer print orders."}
                   </p>
                   {!cfOn && (
                     <Button fullWidth disabled={!status.cf_configured} onClick={handleCfOneClick}>
-                      {!status.cf_configured
-                        ? cfMode === "partner_oauth"
-                          ? "Configure Cashfree Partner OAuth in .env"
-                          : "Configure CF_CLIENT_ID & CF_CLIENT_SECRET in .env"
-                        : cfMode === "partner_oauth"
-                          ? "Authorize with Cashfree"
-                          : "Enable Cashfree Payments"}
+                      Enable Cashfree Payments
                     </Button>
                   )}
+                </>
+              )}
+
+              {cfMode !== "fake" && (
+                <>
+                  {cfSavedModes.length > 1 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <span className="text-xs font-semibold text-slate-700">Active Cashfree mode:</span>
+                      <div className="flex flex-wrap gap-2">
+                        {cfSavedModes.map((m) => {
+                          const label =
+                            m === "easy_split"
+                              ? "Use Easy Split"
+                              : m === "shop_keys"
+                                ? "Use Own Keys"
+                                : m === "keys"
+                                  ? "Use Platform Keys"
+                                  : m === "partner_oauth"
+                                    ? "Use Partner OAuth"
+                                    : "Use Merchant ID";
+                          return (
+                            <Button
+                              key={m}
+                              size="sm"
+                              variant={activeCfMode === m ? "primary" : "outline"}
+                              disabled={cfSwitchBusy || activeCfMode === m}
+                              onClick={() => handleSwitchCfMode(m)}
+                            >
+                              {label}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {(cfMode === "easy_split" ||
+                    (cfMode === "shop_keys" && Boolean(status.cf_easy_split_configured)) ||
+                    easySaved) && (
+                    <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="font-display text-sm font-bold text-slate-950">
+                          Easy Split Payout (UPI / Bank)
+                        </h4>
+                        {activeCfMode === "easy_split" ? (
+                          <Badge tone="good" dot>
+                            Active
+                          </Badge>
+                        ) : easySaved ? (
+                          <Badge tone="neutral">Saved</Badge>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        {activeCfMode === "easy_split"
+                          ? `Connected payout: ${status.cf_payout_summary || "Cashfree Easy Split"}. Update your bank/UPI details below anytime.`
+                          : easySaved
+                            ? "Your Easy Split payout vendor is already saved. Switch back in 1 click or update your bank/UPI details below."
+                            : "Enter your shop's UPI ID or Bank Account so Cashfree settles customer print payments straight to you."}
+                      </p>
+                      {easySaved && activeCfMode !== "easy_split" && (
+                        <Button
+                          type="button"
+                          fullWidth
+                          disabled={cfSwitchBusy}
+                          onClick={() => handleSwitchCfMode("easy_split")}
+                        >
+                          {cfSwitchBusy ? "Switching…" : "Switch to Easy Split"}
+                        </Button>
+                      )}
+                      {!(status.cf_easy_split_configured ?? status.cf_configured) ? (
+                        <AlertBanner
+                          tone="warn"
+                          message="Server CF_CLIENT_ID and CF_CLIENT_SECRET must be configured in .env for Easy Split."
+                        />
+                      ) : (
+                        <form onSubmit={handleCfEasySubmit} className="space-y-3">
+                          <div>
+                            <Label htmlFor="cf-payout-type">Settlement destination</Label>
+                            <Select
+                              id="cf-payout-type"
+                              value={payoutType}
+                              onChange={(e) => setPayoutType(e.target.value as "upi" | "bank")}
+                            >
+                              <option value="upi">UPI ID (VPA)</option>
+                              <option value="bank">Bank Account (NEFT/IMPS)</option>
+                            </Select>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <Label htmlFor="cf-name">Account / Business name</Label>
+                              <Input id="cf-name" value={cfName} onChange={(e) => setCfName(e.target.value)} required />
+                            </div>
+                            <div>
+                              <Label htmlFor="cf-phone">Phone (10 digits)</Label>
+                              <Input
+                                id="cf-phone"
+                                type="tel"
+                                value={cfPhone}
+                                onChange={(e) => setCfPhone(e.target.value)}
+                                required
+                              />
+                            </div>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <Label htmlFor="cf-email">Email</Label>
+                              <Input
+                                id="cf-email"
+                                type="email"
+                                value={cfEmail}
+                                onChange={(e) => setCfEmail(e.target.value)}
+                                placeholder="shop@example.com"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor="cf-pan">PAN (optional)</Label>
+                              <Input
+                                id="cf-pan"
+                                maxLength={10}
+                                value={cfPan}
+                                onChange={(e) => setCfPan(e.target.value.toUpperCase())}
+                                placeholder="ABCDE1234F"
+                              />
+                            </div>
+                          </div>
+
+                          {payoutType === "upi" ? (
+                            <div>
+                              <Label htmlFor="cf-upi-vpa">UPI ID (VPA)</Label>
+                              <Input
+                                id="cf-upi-vpa"
+                                value={cfUpiVpa}
+                                onChange={(e) => setCfUpiVpa(e.target.value)}
+                                placeholder="yourshop@okaxis"
+                              />
+                            </div>
+                          ) : (
+                            <div className="space-y-3">
+                              <div>
+                                <Label htmlFor="cf-acc-holder">Account holder name</Label>
+                                <Input
+                                  id="cf-acc-holder"
+                                  value={cfAccHolder}
+                                  onChange={(e) => setCfAccHolder(e.target.value)}
+                                  placeholder="As on bank account"
+                                />
+                              </div>
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                  <Label htmlFor="cf-acc-num">Account number</Label>
+                                  <Input
+                                    id="cf-acc-num"
+                                    inputMode="numeric"
+                                    value={cfAccNum}
+                                    onChange={(e) => setCfAccNum(e.target.value)}
+                                    placeholder="123456789012"
+                                  />
+                                </div>
+                                <div>
+                                  <Label htmlFor="cf-ifsc">IFSC code</Label>
+                                  <Input
+                                    id="cf-ifsc"
+                                    maxLength={11}
+                                    value={cfIfsc}
+                                    onChange={(e) => setCfIfsc(e.target.value.toUpperCase())}
+                                    placeholder="HDFC0001234"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                          <Button type="submit" fullWidth disabled={cfEasyBusy}>
+                            {cfEasyBusy
+                              ? "Saving…"
+                              : activeCfMode === "easy_split"
+                                ? "Update payout details"
+                                : easySaved
+                                  ? "Update payout details & switch to Easy Split"
+                                  : "Save payout details & connect Cashfree"}
+                          </Button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+
+                  {cfMode === "partner_merchant" && (
+                    <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+                      <p className="text-xs text-slate-600">
+                        {cfOn && status.cf_account_mode === "partner_merchant"
+                          ? `Linked Cashfree Merchant: ${status.cf_payout_summary || "connected"}.`
+                          : "Enter your Cashfree Merchant ID to connect via Partner API."}
+                      </p>
+                      <form onSubmit={handleCfMerchantSubmit} className="space-y-3">
+                        <div>
+                          <Label htmlFor="cf-merchant-id">Cashfree Merchant ID</Label>
+                          <Input
+                            id="cf-merchant-id"
+                            value={cfMerchantId}
+                            onChange={(e) => setCfMerchantId(e.target.value)}
+                            placeholder="Merchant ID from Cashfree"
+                            required
+                          />
+                        </div>
+                        <Button type="submit" fullWidth disabled={cfMerchantBusy}>
+                          {cfMerchantBusy ? "Linking…" : "Link Cashfree Merchant"}
+                        </Button>
+                      </form>
+                    </div>
+                  )}
+
+                  {(cfMode === "keys" || cfMode === "partner_oauth") && (
+                    <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+                      <p className="text-xs text-slate-600">
+                        {cfMode === "partner_oauth"
+                          ? cfOn && status.cf_account_mode === "partner_oauth"
+                            ? `Authorized via Cashfree Partner OAuth (${status.cf_payout_summary || "connected"}).`
+                            : "Sign in to your Cashfree Merchant account and authorize ScantoAutoPrint."
+                          : cfOn && status.cf_account_mode === "keys"
+                            ? "Cashfree payments are enabled using platform credentials."
+                            : "Enable Cashfree UPI, cards & netbanking for customer print orders."}
+                      </p>
+                      {cfMode === "partner_oauth" && cfSavedModes.includes("partner_oauth") && activeCfMode !== "partner_oauth" && (
+                        <Button
+                          fullWidth
+                          disabled={cfSwitchBusy}
+                          onClick={() => handleSwitchCfMode("partner_oauth")}
+                        >
+                          {cfSwitchBusy ? "Switching…" : "Switch to Cashfree Partner OAuth"}
+                        </Button>
+                      )}
+                      {(!cfOn || status.cf_account_mode === "shop_keys") && (
+                        <Button fullWidth disabled={!status.cf_configured} onClick={handleCfOneClick}>
+                          {!status.cf_configured
+                            ? cfMode === "partner_oauth"
+                              ? "Configure Cashfree Partner OAuth in .env"
+                              : "Configure CF_CLIENT_ID & CF_CLIENT_SECRET in .env"
+                            : cfMode === "partner_oauth"
+                              ? "Authorize with Cashfree"
+                              : "Enable Cashfree Payments"}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
+                  <CashfreeShopKeysSection
+                    cfEnv={status.cf_env}
+                    active={activeCfMode === "shop_keys"}
+                    saved={shopKeysSaved}
+                    payoutSummary={
+                      status.cf_shop_keys_summary || (activeCfMode === "shop_keys" ? status.cf_payout_summary : null)
+                    }
+                    defaultOpen={cfMode === "shop_keys" && !cfOn}
+                    idPrefix="owner-cf"
+                    switchBusy={cfSwitchBusy}
+                    onSwitch={() => handleSwitchCfMode("shop_keys")}
+                    onSuccess={async (msg) => {
+                      setBanner({ tone: "ok", text: msg });
+                      await refresh();
+                    }}
+                    onError={(msg) => setBanner({ tone: "err", text: msg })}
+                  />
                 </>
               )}
 

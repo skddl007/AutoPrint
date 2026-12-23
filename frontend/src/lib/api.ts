@@ -67,6 +67,9 @@ export interface SetupStatus {
   cf_payout_summary: string | null;
   cf_connected_at: string | null;
   cf_configured: boolean;
+  cf_easy_split_configured?: boolean;
+  cf_saved_modes?: string[];
+  cf_shop_keys_summary?: string | null;
   cf_redirect_uri: string;
   cf_webhook_url: string;
   cf_webhook_configured: boolean;
@@ -361,6 +364,8 @@ export const API = {
     http<{ ok: boolean }>("PUT", "/admin/pricing", p),
   connectCashfree: (body: Record<string, unknown>) =>
     http<{ ok: boolean }>("POST", "/admin/payments/cashfree/connect", body),
+  selectCashfreeMode: (mode: string) =>
+    http<{ ok: boolean; cf_mode: string }>("POST", "/admin/payments/cashfree/mode", { mode }),
   selectProvider: (provider: "cashfree" | "razorpay") =>
     http<{ ok: boolean; provider: string }>("POST", "/admin/payments/provider", { provider }),
   disconnectPayments: (provider = "") =>

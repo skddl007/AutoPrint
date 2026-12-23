@@ -90,9 +90,16 @@ def status(user: User = Depends(security.shop_user), db: Session = Depends(get_d
         "cf_payout_summary": acct.cf_payout_summary if cf_conn and acct else None,
         "cf_connected_at": acct.cf_connected_at.isoformat() if cf_conn and acct and acct.cf_connected_at else None,
         "cf_configured": payments.cashfree_mode_configured(),
+        "cf_easy_split_configured": bool(config.CF_CLIENT_ID and config.CF_CLIENT_SECRET),
+        "cf_saved_modes": payments.cf_saved_modes(acct),
+        "cf_shop_keys_summary": payments.cf_shop_keys_summary(acct),
         "cf_redirect_uri": payments.redirect_uri("cashfree"),
         "cf_webhook_url": payments.webhook_url("cashfree"),
-        "cf_webhook_configured": bool(config.CF_WEBHOOK_SECRET or config.CF_MODE == "shop_keys"),
+        "cf_webhook_configured": bool(
+            config.CF_WEBHOOK_SECRET
+            or config.CF_MODE == "shop_keys"
+            or (cf_conn and acct and acct.cf_mode == "shop_keys")
+        ),
         "rzp_connected": rzp_conn,
         "rzp_configured": payments.razorpay_mode_configured(),
         "rzp_account_id": acct.rzp_account_id if rzp_conn and acct else None,
@@ -410,12 +417,15 @@ def cashfree_connect(body: CashfreeConnectIn, user: User = Depends(security.owne
     if config.PAYMENTS_MODE == "fake":
         payments.fake_connect(db, user.shop_id)
         return {"ok": True}
-    target_mode = (body.mode or config.CF_MODE).strip().lower()
-    if config.PAYMENTS_MODE == "keys" or target_mode == "keys":
-        payments.cashfree_keys_connect(db, user.shop_id)
-        return {"ok": True}
+    raw_mode = (body.mode or "").strip().lower()
+    if not raw_mode and config.PAYMENTS_MODE == "keys":
+        raw_mode = "keys"
+    target_mode = raw_mode or config.CF_MODE
     if target_mode == "shop_keys":
         payments.cashfree_shop_keys_connect(db, user.shop_id, body.client_id, body.client_secret)
+        return {"ok": True}
+    if target_mode == "keys":
+        payments.cashfree_keys_connect(db, user.shop_id)
         return {"ok": True}
     if target_mode == "partner_merchant":
         payments.cashfree_partner_merchant_connect(db, user.shop_id, body.merchant_id)
@@ -437,6 +447,16 @@ def cashfree_connect(body: CashfreeConnectIn, user: User = Depends(security.owne
         )
         return {"ok": True}
     raise HTTPException(400, "Unsupported Cashfree connection mode")
+
+
+class CashfreeModeIn(BaseModel):
+    mode: str = Field(pattern="^(easy_split|shop_keys|keys|partner_oauth|partner_merchant)$")
+
+
+@router.post("/payments/cashfree/mode")
+def select_cashfree_mode(body: CashfreeModeIn, user: User = Depends(security.owner), db: Session = Depends(get_db)):
+    mode = payments.set_cashfree_mode(db, user.shop_id, body.mode)
+    return {"ok": True, "cf_mode": mode}
 
 
 class ProviderIn(BaseModel):
