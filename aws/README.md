@@ -10,6 +10,8 @@ This stack deploys **QR Print SaaS** in **`ap-southeast-2` (Sydney)** (or your p
 - **AWS Secrets Manager** (stores `DATABASE_URL`, `SECRET_KEY`, `ADMIN_PASSWORD`, and Razorpay secrets)
 - **VPC** (`private-db` mode: RDS in private subnets, ECS Express Mode tasks in public subnets for internet-facing ALB + direct ECR/S3/Razorpay egress with zero NAT Gateway cost)
 
+For the repository's AWS Amplify Gen 3 frontend previews, `amplify.yml` sets `frontend/` as the monorepo app root. Because the Amplify app already exists, set `AMPLIFY_MONOREPO_APP_ROOT=frontend` in its Amplify **Hosting → Environment variables** settings as well.
+
 > **Why single-task ECS (`MinTaskCount=1`, `MaxTaskCount=1`)?**
 > Rate limiting (`api/security.py`) and the 5-minute file cleanup loop (`api/services/cleanup.py`) run in-process inside FastAPI, and shop Windows print agents poll every 3 seconds.
 
