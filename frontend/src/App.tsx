@@ -29,6 +29,9 @@ const OwnerRegisterPage = lazy(() =>
 const OwnerOrdersPage = lazy(() =>
   import("@/pages/admin/OwnerOrdersPage").then((m) => ({ default: m.OwnerOrdersPage }))
 );
+const OwnerRevenuePage = lazy(() =>
+  import("@/pages/admin/OwnerRevenuePage").then((m) => ({ default: m.OwnerRevenuePage }))
+);
 const OwnerPricingPage = lazy(() =>
   import("@/pages/admin/OwnerPricingPage").then((m) => ({ default: m.OwnerPricingPage }))
 );
@@ -98,6 +101,8 @@ export function App() {
             <Route path="/admin/register" element={<OwnerRegisterPage />} />
             <Route path="/admin/register.html" element={<OwnerRegisterPage />} />
             <Route path="/admin/orders.html" element={<OwnerOrdersPage />} />
+            <Route path="/admin/revenue" element={<OwnerRevenuePage />} />
+            <Route path="/admin/revenue.html" element={<OwnerRevenuePage />} />
             <Route path="/admin/pricing.html" element={<OwnerPricingPage />} />
             <Route path="/admin/qr.html" element={<OwnerQrPage />} />
             <Route path="/admin/payments.html" element={<OwnerPaymentsPage />} />

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
+  BarChart3,
   ClipboardList,
   CreditCard,
   Download,
@@ -22,6 +23,7 @@ import { CmykRegistration } from "@/components/ui/MotionPrimitives";
 
 const adminNavItems = [
   { key: "orders", label: "Orders", href: "/admin/orders.html", icon: ClipboardList },
+  { key: "revenue", label: "Revenue", href: "/admin/revenue.html", icon: BarChart3 },
   { key: "pricing", label: "Pricing", href: "/admin/pricing.html", icon: IndianRupee },
   { key: "qr", label: "Shop QR", href: "/admin/qr.html", icon: QrCode },
   { key: "payments", label: "Payments", href: "/admin/payments.html", icon: CreditCard },

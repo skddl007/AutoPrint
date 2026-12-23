@@ -1,12 +1,13 @@
 """Shop owner endpoints. Every query is scoped by the shop_id from the session."""
 import io
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
+from typing import Literal
 
 from urllib.parse import quote, urlencode
 
 import qrcode
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
@@ -17,6 +18,7 @@ from ..db import get_db
 from ..models import Order, PairingCode, Payment, Shop, ShopPaymentAccount, ShopSubscription, User, now
 from ..services import orders as svc
 from ..services import payments
+from ..services import revenue as rev_svc
 from ..services import subscriptions as sub_svc
 from ..services.storage import store
 
@@ -114,6 +116,59 @@ def list_orders(user: User = Depends(security.shop_user), db: Session = Depends(
              "amount": o.amount, "paid": o.paid, "file_name": o.file_name,
              "has_file": bool(o.file_key and (not o.file_delete_at or o.file_delete_at > current)),
              "created_at": o.created_at.isoformat()} for o in rows]
+
+
+@router.get("/revenue")
+def revenue_dashboard(
+    granularity: Literal["day", "month", "year"] = "day",
+    method: Literal["all", "cash", "online", "refunded", "pending_cash"] = "all",
+    from_date: date | None = None,
+    to_date: date | None = None,
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(security.shop_user),
+    db: Session = Depends(get_db),
+):
+    return rev_svc.get_revenue_dashboard(
+        db,
+        user.shop_id,
+        granularity=granularity,
+        method=method,
+        from_date=from_date,
+        to_date=to_date,
+        q=q,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/revenue/export")
+def revenue_export(
+    method: Literal["all", "cash", "online", "refunded", "pending_cash"] = "all",
+    from_date: date | None = None,
+    to_date: date | None = None,
+    q: str = Query(default="", max_length=120),
+    user: User = Depends(security.shop_user),
+    db: Session = Depends(get_db),
+):
+    csv_text = rev_svc.export_transactions_csv(
+        db,
+        user.shop_id,
+        method=method,
+        from_date=from_date,
+        to_date=to_date,
+        q=q,
+    )
+    suffix = f"{from_date or 'all'}_{to_date or 'all'}"
+    return Response(
+        csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="revenue-{suffix}.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 def own_order(db, user, order_id, lock=False) -> Order:

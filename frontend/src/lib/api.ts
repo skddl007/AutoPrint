@@ -103,6 +103,65 @@ export interface AdminOrder {
   created_at: string;
 }
 
+export type RevenueGranularity = "day" | "month" | "year";
+export type RevenueMethodFilter = "all" | "cash" | "online" | "refunded" | "pending_cash";
+
+export interface RevenueBucket {
+  total_amount: number;
+  total_orders: number;
+  cash_amount: number;
+  cash_orders: number;
+  online_amount: number;
+  online_orders: number;
+  refunded_amount: number;
+  refunded_orders: number;
+  pending_cash_amount: number;
+  pending_cash_orders: number;
+  bw_amount: number;
+  color_amount: number;
+  total_pages: number;
+  total_copies: number;
+}
+
+export interface RevenueBreakdownItem extends RevenueBucket {
+  key: string;
+  label: string;
+}
+
+export interface RevenueTransaction {
+  id: string;
+  created_at: string;
+  date_ist: string;
+  method: "online" | "cash" | "refunded" | "pending_cash" | "unpaid";
+  provider: string | null;
+  payment_id: string | null;
+  amount: number;
+  status: string;
+  mode: "bw" | "color";
+  pages: number;
+  copies: number;
+  file_name: string | null;
+}
+
+export interface RevenueDashboardResponse {
+  granularity: RevenueGranularity;
+  from_date: string | null;
+  to_date: string | null;
+  method: RevenueMethodFilter;
+  calendar: {
+    today: RevenueBucket;
+    this_month: RevenueBucket;
+    this_year: RevenueBucket;
+    all_time: RevenueBucket;
+  };
+  filtered: RevenueBucket;
+  breakdown: RevenueBreakdownItem[];
+  total_transactions: number;
+  limit: number;
+  offset: number;
+  transactions: RevenueTransaction[];
+}
+
 export interface SubscriptionPlan {
   id: "monthly" | "six_month" | "yearly";
   name: string;
@@ -276,6 +335,26 @@ export const API = {
   logout: () => http<{ ok: boolean }>("POST", "/admin/logout"),
   me: () => http<SetupStatus>("GET", "/admin/setup-status"),
   orders: () => http<AdminOrder[]>("GET", "/admin/orders"),
+  revenue: (params: {
+    granularity?: RevenueGranularity;
+    method?: RevenueMethodFilter;
+    from_date?: string;
+    to_date?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.granularity) qs.set("granularity", params.granularity);
+    if (params.method) qs.set("method", params.method);
+    if (params.from_date) qs.set("from_date", params.from_date);
+    if (params.to_date) qs.set("to_date", params.to_date);
+    if (params.q) qs.set("q", params.q);
+    if (params.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params.offset !== undefined) qs.set("offset", String(params.offset));
+    const qstr = qs.toString();
+    return http<RevenueDashboardResponse>("GET", qstr ? `/admin/revenue?${qstr}` : "/admin/revenue");
+  },
   orderAction: (id: string, action: string) =>
     http<{ status: string }>("POST", `/admin/orders/${id}/${action}`),
   savePricing: (p: { bw_rate: number; color_rate: number; auto_print_max_pages?: number }) =>

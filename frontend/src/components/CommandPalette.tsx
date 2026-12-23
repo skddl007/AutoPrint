@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
+  BarChart3,
   ClipboardList,
   CreditCard,
   Download,
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 const COMMANDS = [
   { label: "Orders Queue", hint: "Approve, reprint, or refund", href: "/admin/orders.html", icon: ClipboardList },
+  { label: "Revenue & Transactions", hint: "Cash, online, day/month/year reports", href: "/admin/revenue.html", icon: BarChart3 },
   { label: "Print Pricing", hint: "B&W, Colour & page threshold", href: "/admin/pricing.html", icon: IndianRupee },
   { label: "Shop QR Poster", hint: "Download PNG or print standee", href: "/admin/qr.html", icon: QrCode },
   { label: "Payments Setup", hint: "Cashfree & Razorpay gateways", href: "/admin/payments.html", icon: CreditCard },
