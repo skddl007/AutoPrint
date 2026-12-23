@@ -34,12 +34,22 @@ class Agent:
         return r
 
     def pair(self, code: str) -> str:
+        code = code.strip()
+        if not code:
+            raise ValueError("Enter the 8-digit pairing code from your dashboard")
         r = requests.post(config.SERVER + "/agent/pair", json={"code": code}, timeout=20)
+        try:
+            data = r.json() if r.content else {}
+        except ValueError:
+            data = {}
         if not r.ok:
-            raise ValueError(r.json().get("detail", "Pairing failed"))
-        config.set_token(r.json()["token"])
+            detail = data.get("detail") if isinstance(data, dict) else None
+            raise ValueError(detail or f"Pairing failed (HTTP {r.status_code} from {config.SERVER})")
+        if not isinstance(data, dict) or "token" not in data or "shop_name" not in data:
+            raise ValueError(f"Unexpected response from server ({config.SERVER}, HTTP {r.status_code})")
+        config.set_token(data["token"])
         config.save(test_printed=False)
-        return r.json()["shop_name"]
+        return data["shop_name"]
 
     def heartbeat(self):
         s = config.load()
