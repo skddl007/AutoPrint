@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { AlertTriangle, CheckCircle2, Clock, Lock, Printer, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Lock, Plus, Printer, RefreshCw } from "lucide-react";
 import { API, type TrackOrder } from "@/lib/api";
 import { SeoHead } from "@/components/SeoHead";
 import { cn, rupees } from "@/lib/utils";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CmykRegistration, STUDIO_EASE } from "@/components/ui/MotionPrimitives";
 
@@ -58,6 +59,13 @@ export function TrackOrderPage() {
   const [order, setOrder] = useState<TrackOrder | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [lastShopSlug] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem("last_shop_slug") || "";
+    } catch {
+      return "";
+    }
+  });
 
   useEffect(() => {
     let active = true;
@@ -112,7 +120,7 @@ export function TrackOrderPage() {
   const idx = order ? stepIndex(order.status) : -1;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 px-4 py-6 sm:py-10">
+    <div className="min-h-[100dvh] bg-slate-50 text-slate-900 px-3.5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-10">
       <SeoHead
         title="Track Your Print Order — ScantoAutoPrint"
         description="Live print queue status for your ScantoAutoPrint order."
@@ -120,9 +128,9 @@ export function TrackOrderPage() {
         noindex
       />
       <div className="mx-auto max-w-lg">
-        <div className="mb-6 flex items-center justify-between gap-4">
+        <div className="mb-4 sm:mb-6 flex items-center justify-between gap-3">
           <Link to="/index.html" className="flex items-center gap-2">
-            <img src="/images/logo.png" alt="ScantoAutoPrint" className="h-7 w-auto" />
+            <img src="/images/logo.png" alt="ScantoAutoPrint" className="h-6 sm:h-7 w-auto" />
             <span className="sr-only">ScantoAutoPrint</span>
             <CmykRegistration />
           </Link>
@@ -131,9 +139,9 @@ export function TrackOrderPage() {
           </Badge>
         </div>
 
-        <div className="mb-5">
-          <h1 className="font-display text-2xl font-bold text-zinc-950 sm:text-3xl">Your print order</h1>
-          <p className="mt-1 text-sm text-zinc-500">This page updates automatically every few seconds.</p>
+        <div className="mb-4 sm:mb-5">
+          <h1 className="font-display text-xl font-bold text-zinc-950 sm:text-3xl">Your print order</h1>
+          <p className="mt-1 text-xs sm:text-sm text-zinc-500">This page updates automatically every few seconds.</p>
         </div>
 
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: STUDIO_EASE }}>
@@ -149,7 +157,7 @@ export function TrackOrderPage() {
 
             {!loading && !error && order && (
               <div className="space-y-5">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <StatusBadge status={order.status} />
                   <span className="font-mono text-xs font-medium text-zinc-500">
                     {order.pages} page(s) × {order.copies} {order.copies === 1 ? "copy" : "copies"} ·{" "}
@@ -224,6 +232,15 @@ export function TrackOrderPage() {
                     <b className="font-display text-xl font-bold tabular-nums">{rupees(order.amount)}</b>
                   </div>
                 </div>
+
+                {lastShopSlug && (
+                  <Link to={`/shop.html?slug=${encodeURIComponent(lastShopSlug)}`} className="block pt-1">
+                    <Button variant="outline" fullWidth className="min-h-[44px] touch-manipulation">
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Print another document</span>
+                    </Button>
+                  </Link>
+                )}
               </div>
             )}
           </Card>
