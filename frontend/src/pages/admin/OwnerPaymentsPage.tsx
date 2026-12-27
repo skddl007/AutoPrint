@@ -115,6 +115,7 @@ export function OwnerPaymentsPage() {
 
   async function handleCfEasySubmit(e: React.FormEvent) {
     e.preventDefault();
+    setBanner(null);
     setCfEasyBusy(true);
     try {
       await API.connectCashfree({
@@ -515,6 +516,7 @@ export function OwnerPaymentsPage() {
                                 value={cfUpiVpa}
                                 onChange={(e) => setCfUpiVpa(e.target.value)}
                                 placeholder="yourshop@okaxis"
+                                required
                               />
                             </div>
                           ) : (
@@ -526,6 +528,7 @@ export function OwnerPaymentsPage() {
                                   value={cfAccHolder}
                                   onChange={(e) => setCfAccHolder(e.target.value)}
                                   placeholder="As on bank account"
+                                  required
                                 />
                               </div>
                               <div className="grid gap-3 sm:grid-cols-2">
@@ -537,6 +540,7 @@ export function OwnerPaymentsPage() {
                                     value={cfAccNum}
                                     onChange={(e) => setCfAccNum(e.target.value)}
                                     placeholder="123456789012"
+                                    required
                                   />
                                 </div>
                                 <div>
@@ -547,6 +551,7 @@ export function OwnerPaymentsPage() {
                                     value={cfIfsc}
                                     onChange={(e) => setCfIfsc(e.target.value.toUpperCase())}
                                     placeholder="HDFC0001234"
+                                    required
                                   />
                                 </div>
                               </div>

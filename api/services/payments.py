@@ -409,17 +409,23 @@ def cashfree_easy_split_connect(
 ):
     if not (config.CF_CLIENT_ID and config.CF_CLIENT_SECRET):
         raise HTTPException(503, "Platform Cashfree credentials (CF_CLIENT_ID and CF_CLIENT_SECRET) are not configured")
+    clean_name = name.strip()[:100]
+    if not clean_name:
+        raise HTTPException(400, "Account / business name is required")
     clean_phone = re.sub(r"\D", "", phone)[-10:]
     if len(clean_phone) != 10:
         raise HTTPException(400, "Enter a valid 10-digit mobile number")
     if not email or "@" not in email:
         raise HTTPException(400, "Enter a valid email address")
+    pan_clean = pan.strip().upper()
+    if pan_clean and not re.match(r"^[A-Z]{5}[0-9]{4}[A-Z]$", pan_clean):
+        raise HTTPException(400, "Enter a valid 10-character PAN (e.g. ABCDE1234F)")
 
     vendor_id = f"shop_{shop_id.hex[:24]}"
     payload: dict = {
         "vendor_id": vendor_id,
         "status": "ACTIVE",
-        "name": name.strip()[:100],
+        "name": clean_name,
         "email": email.strip(),
         "phone": clean_phone,
         "verify_account": True,
@@ -430,12 +436,12 @@ def cashfree_easy_split_connect(
         vpa = upi_vpa.strip()
         if "@" not in vpa:
             raise HTTPException(400, "Enter a valid UPI ID (e.g. name@okaxis)")
-        payload["upi"] = {"vpa": vpa, "account_holder": (account_holder or name).strip()[:100]}
+        payload["upi"] = {"vpa": vpa, "account_holder": (account_holder or clean_name).strip()[:100]}
         summary = f"UPI: {vpa}"
     elif payout_type == "bank":
         acc = re.sub(r"\s+", "", account_number)
         ifsc_clean = ifsc.strip().upper()
-        holder = (account_holder or name).strip()
+        holder = (account_holder or clean_name).strip()
         if not acc.isdigit() or len(acc) < 6:
             raise HTTPException(400, "Enter a valid bank account number")
         if not re.match(r"^[A-Z]{4}0[A-Z0-9]{6}$", ifsc_clean):
@@ -449,8 +455,14 @@ def cashfree_easy_split_connect(
     else:
         raise HTTPException(400, "Payout type must be bank or upi")
 
-    if pan.strip():
-        payload["kyc_details"] = {"account_type": "INDIVIDUAL", "pan": pan.strip().upper()}
+    # Cashfree Easy Split API (2025-01-01) requires kyc_details with account_type and business_type.
+    kyc_details: dict = {
+        "account_type": "INDIVIDUAL",
+        "business_type": "Retail and Shopping",
+    }
+    if pan_clean:
+        kyc_details["pan"] = pan_clean
+    payload["kyc_details"] = kyc_details
 
     req_headers = {
         "Content-Type": "application/json",
@@ -464,7 +476,14 @@ def cashfree_easy_split_connect(
         patch_payload = {k: v for k, v in payload.items() if k != "vendor_id"}
         r = httpx.patch(f"{cf_pg_base()}/easy-split/vendors/{vendor_id}", json=patch_payload, headers=req_headers, timeout=20)
     if r.status_code >= 400:
-        raise HTTPException(502, _extract_error(r) or "Cashfree could not register payout details")
+        err_msg = _extract_error(r) or "Cashfree could not register payout details"
+        if "easy split" in err_msg.lower():
+            raise HTTPException(
+                502,
+                "Cashfree Easy Split is not enabled on the platform Cashfree merchant account yet. "
+                "Enable Easy Split in your Cashfree Merchant Dashboard, or connect using Own Cashfree Account (API Keys) below.",
+            )
+        raise HTTPException(502, err_msg)
 
     acct = db.get(ShopPaymentAccount, shop_id) or ShopPaymentAccount(shop_id=shop_id)
     acct.cf_status = "connected"

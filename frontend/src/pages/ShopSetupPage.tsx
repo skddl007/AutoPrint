@@ -31,8 +31,12 @@ export function ShopSetupPage() {
   const [setupShop, setSetupShop] = useState<SetupStatus | null>(null);
   const [payLoading, setPayLoading] = useState(false);
   const [payoutType, setPayoutType] = useState<"upi" | "bank">("upi");
+  const [cfName, setCfName] = useState("");
+  const [cfPhone, setCfPhone] = useState("");
   const [cfEmail, setCfEmail] = useState("");
+  const [cfPan, setCfPan] = useState("");
   const [cfUpi, setCfUpi] = useState("");
+  const [cfAccHolder, setCfAccHolder] = useState("");
   const [cfAcc, setCfAcc] = useState("");
   const [cfIfsc, setCfIfsc] = useState("");
   const [cfSaving, setCfSaving] = useState(false);
@@ -42,6 +46,8 @@ export function ShopSetupPage() {
     try {
       const s = await API.me();
       setSetupShop(s);
+      setCfName((prev) => prev || s.name || "");
+      setCfPhone((prev) => prev || s.owner_phone || "");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load payment status");
     } finally {
@@ -125,22 +131,25 @@ export function ShopSetupPage() {
   async function handleEasySplitSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setPayMsg(null);
     setCfSaving(true);
     try {
       await API.connectCashfree({
         mode: "easy_split",
         payout_type: payoutType,
-        name: setupShop?.name || "Print Shop",
-        phone: setupShop?.owner_phone || "",
+        name: cfName.trim() || setupShop?.name || "Print Shop",
+        phone: cfPhone.trim() || setupShop?.owner_phone || "",
         email: cfEmail.trim(),
+        pan: cfPan.trim(),
         upi_vpa: cfUpi.trim(),
+        account_holder: cfAccHolder.trim(),
         account_number: cfAcc.trim(),
         ifsc: cfIfsc.trim(),
       });
       setPayMsg({ tone: "ok", text: "Cashfree payout connected!" });
       await loadPaymentStep();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not connect Cashfree");
+      setPayMsg({ tone: "err", text: err instanceof Error ? err.message : "Could not connect Cashfree" });
     } finally {
       setCfSaving(false);
     }
@@ -331,16 +340,49 @@ export function ShopSetupPage() {
                       <option value="bank">Bank Account</option>
                     </Select>
                   </div>
-                  <div>
-                    <Label htmlFor="setup-email">Email</Label>
-                    <Input
-                      id="setup-email"
-                      type="email"
-                      value={cfEmail}
-                      onChange={(e) => setCfEmail(e.target.value)}
-                      placeholder="shop@example.com"
-                      required
-                    />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="setup-cf-name">Account / Business name</Label>
+                      <Input
+                        id="setup-cf-name"
+                        value={cfName}
+                        onChange={(e) => setCfName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="setup-cf-phone">Phone (10 digits)</Label>
+                      <Input
+                        id="setup-cf-phone"
+                        type="tel"
+                        value={cfPhone}
+                        onChange={(e) => setCfPhone(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="setup-email">Email</Label>
+                      <Input
+                        id="setup-email"
+                        type="email"
+                        value={cfEmail}
+                        onChange={(e) => setCfEmail(e.target.value)}
+                        placeholder="shop@example.com"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="setup-cf-pan">PAN (optional)</Label>
+                      <Input
+                        id="setup-cf-pan"
+                        maxLength={10}
+                        value={cfPan}
+                        onChange={(e) => setCfPan(e.target.value.toUpperCase())}
+                        placeholder="ABCDE1234F"
+                      />
+                    </div>
                   </div>
                   {payoutType === "upi" ? (
                     <div>
@@ -351,31 +393,47 @@ export function ShopSetupPage() {
                         value={cfUpi}
                         onChange={(e) => setCfUpi(e.target.value)}
                         placeholder="yourshop@okaxis"
+                        required
                       />
                     </div>
                   ) : (
                     <div className="space-y-3">
                       <div>
-                        <Label htmlFor="setup-acc">Bank account number</Label>
+                        <Label htmlFor="setup-acc-holder">Account holder name</Label>
                         <Input
-                          id="setup-acc"
+                          id="setup-acc-holder"
                           type="text"
-                          inputMode="numeric"
-                          value={cfAcc}
-                          onChange={(e) => setCfAcc(e.target.value)}
-                          placeholder="123456789012"
+                          value={cfAccHolder}
+                          onChange={(e) => setCfAccHolder(e.target.value)}
+                          placeholder="As on bank account"
+                          required
                         />
                       </div>
-                      <div>
-                        <Label htmlFor="setup-ifsc">IFSC code</Label>
-                        <Input
-                          id="setup-ifsc"
-                          type="text"
-                          maxLength={11}
-                          value={cfIfsc}
-                          onChange={(e) => setCfIfsc(e.target.value.toUpperCase())}
-                          placeholder="HDFC0001234"
-                        />
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <Label htmlFor="setup-acc">Bank account number</Label>
+                          <Input
+                            id="setup-acc"
+                            type="text"
+                            inputMode="numeric"
+                            value={cfAcc}
+                            onChange={(e) => setCfAcc(e.target.value)}
+                            placeholder="123456789012"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="setup-ifsc">IFSC code</Label>
+                          <Input
+                            id="setup-ifsc"
+                            type="text"
+                            maxLength={11}
+                            value={cfIfsc}
+                            onChange={(e) => setCfIfsc(e.target.value.toUpperCase())}
+                            placeholder="HDFC0001234"
+                            required
+                          />
+                        </div>
                       </div>
                     </div>
                   )}
